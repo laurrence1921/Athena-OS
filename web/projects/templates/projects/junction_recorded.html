@@ -2,7 +2,7 @@
 {% block title %}Recorded junction · Junction Zero{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'projects/junction.css' %}"><link rel="stylesheet" href="{% static 'projects/junction-recorded.css' %}">{% endblock %}
 {% block content %}
-<div id="jr" class="junction jr" data-testid="junction-recorded" data-api="/api/junction/match-sets" data-render-state="loading">
+<div id="jr" class="junction jr" data-testid="junction-recorded" data-api="/api/junction/match-sets" data-conflict-api="/api/junction/conflict-analyses" data-render-state="loading">
   <header class="a-pagehead junction-pagehead">
     <div>
       <p class="a-eyebrow">Junction Zero</p>
@@ -92,8 +92,11 @@
             <li><span class="jr-key jr-key--coverage" aria-hidden="true"></span>Camera coverage</li>
             <li><span class="junction-key junction-key--zone" aria-hidden="true"></span>Protected access</li>
             <li><span class="jr-key jr-key--incident" aria-hidden="true">!</span>Incident</li>
+            <li><span class="jr-key jr-key--trail" aria-hidden="true"></span>Observed trail, last 3 s (solid)</li>
+            <li><span class="jr-key jr-key--path" aria-hidden="true"></span>Estimated path to the horizon (dashed)</li>
+            <li><span class="jr-key jr-key--conflict" aria-hidden="true"></span>Possible conflict (red, dotted gap)</li>
           </ul>
-          <p class="a-help jr-legend-note">The ring around a marker shows the position uncertainty (about 95 %).</p>
+          <p class="a-help jr-legend-note">The ring around a marker shows the position uncertainty (about 95 %). The dashed ring at the end of an estimated path shows its uncertainty at the prediction horizon.</p>
         </div>
       </section>
 
@@ -111,6 +114,24 @@
         </div>
       </aside>
     </div>
+
+    <section class="a-card jr-conflicts" aria-labelledby="jr-conflicts-heading" data-testid="jr-conflicts">
+      <div class="a-card-head"><div><h2 class="a-h2" id="jr-conflicts-heading">Possible conflicts</h2><p class="a-help" id="jr-conflict-status" data-testid="jr-conflict-status" role="status" aria-live="polite">Loading the conflict rule…</p></div>
+        <button type="button" class="a-btn a-btn--sm" id="jr-conflict-run" data-testid="jr-conflict-run" hidden>Run the conflict rule</button></div>
+      <div class="a-card-body jr-conflicts-body">
+        <p class="a-help">A possible conflict is a short estimate: if both vehicles keep their current speed and direction, their assumed outlines come close. It does not mean a collision will happen or predict what drivers will do. The end of a warning does not prove the junction is safe. Review warnings in incident review.</p>
+        <div class="junction-object-groups jr-object-groups">
+          <section class="junction-object-group" aria-labelledby="jr-warnings-heading">
+            <h3 class="a-h3" id="jr-warnings-heading">Warnings and estimates <span id="jr-warning-count">0</span></h3>
+            <ul class="junction-object-list" id="jr-warning-list" data-testid="jr-warning-list"></ul>
+          </section>
+          <section class="junction-object-group" aria-labelledby="jr-undecided-heading">
+            <h3 class="a-h3" id="jr-undecided-heading">Pairs not decided <span id="jr-undecided-count">0</span></h3>
+            <ul class="jr-undecided" id="jr-undecided-list" data-testid="jr-undecided-list"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
 
     <section class="a-card jr-footage" aria-labelledby="jr-footage-heading">
       <div class="a-card-head"><div><h2 class="a-h2" id="jr-footage-heading">Camera footage</h2><p class="a-help">Each video follows the common time: local time = common time − clock offset.</p></div></div>

@@ -7,7 +7,7 @@
     <div>
       <p class="a-eyebrow">Junction Zero</p>
       <h1 class="a-h1">Incident review</h1>
-      <p class="a-lead">Blocked-access candidates that a detector run found in recorded footage. You review the evidence, then record what you decide and do until the zone is clear.</p>
+      <p class="a-lead">Blocked-access candidates from detector runs and possible-conflict warnings from the conflict rule, found in recorded footage. You review the evidence, then record what you decide and do until it is observed clear.</p>
     </div>
     <div class="a-pagehead-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-page' %}">Junction Zero</a></div>
   </header>
@@ -92,7 +92,7 @@
 
         <section class="aci-observations" id="aci-observations" aria-labelledby="aci-observations-heading" data-testid="incident-observations" hidden>
           <h3 class="a-h3" id="aci-observations-heading">Repeated stops <span class="aci-count" id="aci-observation-count"></span></h3>
-          <p class="a-help">The zone was not observed clear between these stops, so they are one incident.</p>
+          <p class="a-help" id="aci-observations-help">The zone was not observed clear between these stops, so they are one incident.</p>
           <ol class="aci-obs-list" id="aci-obs-list"></ol>
         </section>
 

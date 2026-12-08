@@ -3,6 +3,7 @@ from django.urls import path
 from . import (
     access_views,
     autolabel_views,
+    conflict_views,
     dataset_views,
     detector_discovery_views,
     example_views,
@@ -47,6 +48,17 @@ urlpatterns = [
     path("api/junction/alignments", road_views.alignments, name="junction-alignments"),
     path("api/junction/mappings", road_views.mappings, name="junction-mappings"),
     path("api/junction/mappings/<uuid:mapped_set_id>", road_views.mapping_detail, name="junction-mapping"),
+    path("api/junction/conflict-analyses", conflict_views.conflict_analyses, name="junction-conflict-analyses"),
+    path(
+        "api/junction/conflict-analyses/<uuid:analysis_id>",
+        conflict_views.conflict_analysis_detail,
+        name="junction-conflict-analysis",
+    ),
+    path(
+        "api/junction/conflict-analyses/<uuid:analysis_id>/at",
+        conflict_views.conflict_analysis_at,
+        name="junction-conflict-analysis-at",
+    ),
     path("api/junction/match-sets", road_views.match_sets, name="junction-match-sets"),
     path("api/junction/match-sets/<uuid:match_set_id>", road_views.match_set_detail, name="junction-match-set"),
     path(

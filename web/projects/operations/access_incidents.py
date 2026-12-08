@@ -523,6 +523,11 @@ NO_OBSERVED_CLEARANCE = (
     "Lost visibility, a gap in the footage or the end of the recording never counts as clearance."
 )
 
+NO_OBSERVED_SEPARATION = (
+    "The recordings do not show the two vehicles clear of each other, so this warning cannot be closed. "
+    "A vehicle leaving view, a gap in the footage or the end of the recording never counts as clearance."
+)
+
 
 def clearance_refusal(incident: AccessIncident, source_pts: float | None) -> str | None:
     """Why closing is refused for this reviewed source time, or ``None`` when the evidence allows it.
@@ -531,19 +536,25 @@ def clearance_refusal(incident: AccessIncident, source_pts: float | None) -> str
     """
     clearance = incident.current_clearance()
     clear_from = clearance.get("observed_clear_from_pts")
+    conflict = incident.kind == AccessIncident.KIND_POSSIBLE_CONFLICT
+    what = "the vehicles were" if conflict else "the zone was"
     if clear_from is None:
-        return NO_OBSERVED_CLEARANCE
+        return NO_OBSERVED_SEPARATION if conflict else NO_OBSERVED_CLEARANCE
     if source_pts is None:
-        return "Give the recording time where you saw the zone clear."
+        return (
+            "Give the recording time where you saw the vehicles clear of each other."
+            if conflict
+            else "Give the recording time where you saw the zone clear."
+        )
     if source_pts + _TOLERANCE < float(clear_from):
         return (
-            f"The time you gave ({source_pts:.1f} s) is before the zone was observed clear "
+            f"The time you gave ({source_pts:.1f} s) is before {what} observed clear "
             f"({float(clear_from):.1f} s). Review the footage from {float(clear_from):.1f} s and try again."
         )
     observed_until = clearance.get("zone_observed_until_pts")
     if observed_until is not None and source_pts > float(observed_until) + _TOLERANCE:
         return (
-            f"The time you gave ({source_pts:.1f} s) is after the zone was last observed "
+            f"The time you gave ({source_pts:.1f} s) is after {what} last observed "
             f"({float(observed_until):.1f} s). Choose a time the recording actually shows."
         )
     return None

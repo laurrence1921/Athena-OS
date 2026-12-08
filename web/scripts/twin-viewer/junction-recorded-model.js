@@ -223,6 +223,8 @@ export function normalizeSnapshot(body) {
     id: String(item.id),
     state: text(item.state, 'unknown'),
     zoneId: text(item.zone_id),
+    zoneName: text(item.zone_name),
+    kind: text(item.kind, 'blocked_access'),
     url: typeof item.url === 'string' && item.url.startsWith('/') ? item.url : '',
     pts: num(item.source_pts ?? item.pts),
     sourceId: item.source_id !== undefined && item.source_id !== null ? String(item.source_id) : '',

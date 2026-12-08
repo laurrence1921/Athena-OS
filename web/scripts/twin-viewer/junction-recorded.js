@@ -1,6 +1,12 @@
-/* Junction Zero phase 03: recorded, camera-mapped junction page.
-   Data comes from the owner-scoped JSON API. The page draws only what a snapshot returns:
-   no interpolation, no prediction. Zoom and pan change the view, never the data. */
+/* Junction Zero phases 03-04: recorded, camera-mapped junction page.
+   Data comes from the owner-scoped JSON API. Positions are drawn only as a snapshot returns them
+   (no interpolation). Phase 04 adds the conflict rule's estimates for the same time: observed
+   trails (measurements) and dashed estimated paths (estimates), kept visibly apart.
+   Zoom and pan change the view, never the data. */
+import { attachConflictLayer } from './junction-conflict-layer.js';
+import {
+  PAIR_STATUS_WORDS, REASON_WORDS, conflictVehicleIds, normalizeConflictsAt, undecidedSummary,
+} from './junction-conflict-model.js';
 import { createJunctionRenderer } from './junction-renderer.js';
 import { attachRecordedLayer } from './junction-recorded-layer.js';
 import {
@@ -17,6 +23,11 @@ if (root) mount(root);
 function mount(root) {
   const $ = id => document.getElementById(id);
   const api = root.dataset.api || '/api/junction/match-sets';
+  const conflictApi = root.dataset.conflictApi || '/api/junction/conflict-analyses';
+  const conflictStatus = $('jr-conflict-status');
+  const conflictRun = $('jr-conflict-run');
+  const undecidedList = $('jr-undecided-list');
+  const undecidedCount = $('jr-undecided-count');
   const setSelect = $('jr-set');
   const setHelp = $('jr-set-help');
   const errorBox = $('jr-error');
@@ -51,6 +62,7 @@ function mount(root) {
     incidents: [$('jr-incident-list'), $('jr-incident-count')],
     cameras: [$('jr-camera-list'), $('jr-camera-count')],
     gaps: [$('jr-gap-list'), $('jr-gap-count')],
+    warnings: [$('jr-warning-list'), $('jr-warning-count')],
   };
   const sourceTitle = $('jr-source-title');
   const sourceText = $('jr-source-text');
@@ -67,6 +79,10 @@ function mount(root) {
   let selectedId = null;
   let renderer = null;
   let layer = null;
+  let conflictLayer = null;
+  let analysis = null;         // { id, setId, ruleVersion, warnings } for the shown match set
+  let conflicts = null;        // normalized conflict estimates at the shown time
+  let conflictError = '';
   let detailController = null;
   let setToken = 0;
   const panels = new Map();    // sourceId → { video, message, status, camera, manual }
@@ -76,16 +92,24 @@ function mount(root) {
     load: async ({ setId, time }, signal) => {
       fetchCount += 1;
       root.dataset.fetchCount = String(fetchCount);
-      return { setId, body: await getJSON(`${api}/${encodeURIComponent(setId)}/snapshot?t=${time.toFixed(3)}`, signal) };
+      const wanted = analysis && analysis.setId === setId ? analysis.id : null;
+      const [body, conflictBody] = await Promise.all([
+        getJSON(`${api}/${encodeURIComponent(setId)}/snapshot?t=${time.toFixed(3)}`, signal),
+        wanted
+          ? getJSON(`${conflictApi}/${encodeURIComponent(wanted)}/at?t=${time.toFixed(3)}`, signal)
+            .catch(error => { if (error?.name === 'AbortError') throw error; return { error: error.message }; })
+          : Promise.resolve(null),
+      ]);
+      return { setId, body, conflictBody };
     },
     onStart: () => { root.dataset.snapshotState = 'loading'; },
-    onResult: ({ setId, body: data }, request) => {
+    onResult: ({ setId, body: data, conflictBody }, request) => {
       if (!detail || setId !== detail.id) return;
       let parsed;
       try { parsed = normalizeSnapshot(data); } catch (error) { return snapshotFailed(error.message); }
       // While playing, a reply for a time we have already left is not shown.
       if (Math.abs(parsed.t - t) > (playing ? PLAY_TOLERANCE_S : 0.05) && Math.abs(request.time - t) > 0.05) return;
-      showSnapshot(parsed);
+      showSnapshot(parsed, conflictBody);
     },
     onError: error => snapshotFailed(error.message),
   });
@@ -185,6 +209,8 @@ function mount(root) {
       buildScene();
       buildVideos();
       renderCameraList();
+      await loadAnalysis(id, detailController.signal);
+      if (token !== setToken) return;
       if (!detail.range) {
         setScrubRange(0, 0);
         snapshotStatus.textContent = 'This match set has no common time range. There is nothing to play.';
@@ -220,6 +246,7 @@ function mount(root) {
 
   function buildScene() {
     layer = null;
+    conflictLayer = null;
     renderer?.dispose();
     renderer = null;
     // A fresh canvas per match set: the old WebGL state never carries over.
@@ -238,6 +265,7 @@ function mount(root) {
       });
       layer = attachRecordedLayer(renderer);
       layer?.setZones(detail.layout.zones);
+      conflictLayer = attachConflictLayer(renderer);
       syncViewState();
     } catch (_) {
       renderer = null;
@@ -376,7 +404,11 @@ function mount(root) {
 
   function clearScene(message) {
     snapshot = null;
+    conflicts = null;
     layer?.clear();
+    conflictLayer?.clear();
+    undecidedList.replaceChildren();
+    undecidedCount.textContent = '0';
     for (const [list, count] of Object.values(lists)) {
       if (list === lists.cameras[0] && detail) continue;
       list.replaceChildren();
@@ -405,8 +437,15 @@ function mount(root) {
     return { short: tail, long: `Vehicle ${vehicle.id}` };
   }
 
-  function showSnapshot(value) {
+  function showSnapshot(value, conflictBody = null) {
     snapshot = value;
+    conflicts = null;
+    conflictError = '';
+    if (conflictBody && conflictBody.error) conflictError = conflictBody.error;
+    else if (conflictBody) {
+      try { conflicts = normalizeConflictsAt(conflictBody); } catch (error) { conflictError = error.message; }
+    }
+    conflictLayer?.show(conflicts, conflictVehicleIds(conflicts));
     root.dataset.snapshotState = 'ready';
     root.dataset.snapshotT = value.t.toFixed(3);
     root.dataset.markerCount = String(value.vehicles.length);
@@ -485,7 +524,7 @@ function mount(root) {
         `Seen ${formatSeconds(vehicle.age)} ago · ${vehicle.sources.length} camera source${vehicle.sources.length === 1 ? '' : 's'}`],
       `jr-object--${vehicle.status}${vehicle.stale ? ' jr-object--stale' : ''}`)), 'No vehicle positions at this time.');
     fill('incidents', snapshot.incidents.map(incident => listButton(incident.id, `Incident · ${incident.state.replace(/_/g, ' ')}`,
-      `Incident ${incident.id}`, [zoneName(incident.zoneId)])), 'No incidents at this time.');
+      `Incident ${incident.id.slice(0, 8)}`, [incident.kind === 'possible_conflict' ? 'Possible conflict' : zoneName(incident.zoneId)])), 'No incidents at this time.');
     fill('gaps', snapshot.gaps.map(gap => {
       const item = document.createElement('li');
       item.className = 'jr-gap';
@@ -493,6 +532,169 @@ function mount(root) {
       return item;
     }), 'No track gaps at this time.');
     renderCameraList();
+    renderConflicts();
+  }
+
+  /* ---------- possible conflicts (phase 04) ---------- */
+
+  function csrfToken() {
+    const match = /(?:^|;\s*)csrftoken=([^;]+)/.exec(document.cookie);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  async function loadAnalysis(setId, signal) {
+    analysis = null;
+    conflictRun.hidden = true;
+    conflictStatus.textContent = 'Loading the conflict rule…';
+    root.dataset.analysisId = '';
+    try {
+      const data = await getJSON(`${conflictApi}?match_set=${encodeURIComponent(setId)}`, signal);
+      const row = (Array.isArray(data.analyses) ? data.analyses : [])[0];
+      if (row && row.id) {
+        analysis = { id: String(row.id), setId, ruleVersion: String(row.rule_version || ''), warnings: Number(row.warning_count) || 0 };
+        root.dataset.analysisId = analysis.id;
+        conflictStatus.textContent = `Conflict rule ${analysis.ruleVersion}: ${analysis.warnings} warning${analysis.warnings === 1 ? '' : 's'} in this match set. The list shows warnings already raised at this time.`;
+      } else {
+        conflictStatus.textContent = 'The conflict rule has not been run on this match set.';
+        conflictRun.hidden = false;
+      }
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      conflictStatus.textContent = `The conflict rule results could not be loaded. ${error.message}`;
+    }
+  }
+
+  conflictRun.addEventListener('click', async () => {
+    if (!detail) return;
+    conflictRun.disabled = true;
+    conflictStatus.textContent = 'Running the conflict rule on this match set…';
+    try {
+      const response = await fetch(conflictApi, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
+        body: JSON.stringify({ match_set_id: detail.id }),
+      });
+      let data = null;
+      try { data = await response.json(); } catch (_) { data = null; }
+      if (!response.ok) throw new Error(errorSentence(data, `The server could not run the rule (status ${response.status}).`));
+      await loadAnalysis(detail.id);
+      seek(t);
+    } catch (error) {
+      conflictStatus.textContent = `The conflict rule could not run. ${error.message}`;
+    } finally {
+      conflictRun.disabled = false;
+    }
+  });
+
+  function vehicleName(id) {
+    const vehicle = snapshot?.vehicles.find(item => item.id === id);
+    if (vehicle) return names.get(id) || shortName(vehicle).long;
+    return shortName({ id }).long;
+  }
+
+  function renderConflicts() {
+    if (!analysis) {
+      fill('warnings', [], 'The conflict rule has not been run on this match set.');
+      return;
+    }
+    if (!conflicts) {
+      fill('warnings', [], conflictError ? `Conflict estimates at ${formatSeconds(t)} could not be loaded. ${conflictError}` : 'Waiting for conflict estimates at this time.');
+      return;
+    }
+    const raised = new Set(conflicts.warnings.map(item => item.pair));
+    const items = conflicts.warnings.map(item => listButton(`warning:${item.id}`,
+      `Warning · ${item.incident ? item.incident.stateLabel : 'no incident'}`,
+      `Possible conflict · ${item.labels.join(' × ')}`,
+      [`Raised at ${formatSeconds(item.raisedAt)}${item.closest && item.closest.gap !== null ? ` · closest predicted gap ${formatMetres(item.closest.gap)}` : ''}`,
+        item.endAt !== null ? `Ends at ${formatSeconds(item.endAt)}${item.clearance.clearFrom !== null ? ' · observed clear' : ' · clearance not observed'}` : 'Still open in the recording'],
+      'jr-object--conflict'));
+    for (const pair of conflicts.pairs) {
+      if (pair.status !== 'conflict' || raised.has(pair.key)) continue;
+      items.push(listButton(`pair:${pair.key}`, 'Estimate · not yet a warning',
+        `${vehicleName(pair.a)} × ${vehicleName(pair.b)}`,
+        [`Predicted gap ${formatMetres(pair.gap)} in ${formatSeconds(pair.timeToClosest)}`, 'A warning needs 0.5 s of repeated estimates.'],
+        'jr-object--estimate'));
+    }
+    fill('warnings', items, `No possible conflict is estimated at ${formatSeconds(t)}.`);
+    const summary = undecidedSummary(conflicts);
+    undecidedList.replaceChildren(...(summary.length ? summary.map(row => {
+      const item = document.createElement('li');
+      item.textContent = `${row.count} pair${row.count === 1 ? '' : 's'} · ${row.words}`;
+      return item;
+    }) : [emptyItem('Every pair present at this time was decided.')]));
+    undecidedCount.textContent = String(summary.reduce((total, row) => total + row.count, 0));
+  }
+
+  function conflictVehicle(id) {
+    return conflicts?.vehicles.find(item => item.id === id) || null;
+  }
+
+  function describeVehicle(id) {
+    const item = conflictVehicle(id);
+    const name = `${vehicleName(id)}${item ? ` · ${item.label}` : ''}`;
+    if (!item) return [name, 'No estimate at this time.', ''];
+    const last = item.trail[item.trail.length - 1];
+    const measured = last
+      ? `Measured: last camera position X ${last.road[0].toFixed(1)} m, Z ${last.road[1].toFixed(1)} m at ${formatSeconds(last.t)}.`
+      : 'Measured: no camera position in the last 3 s.';
+    const estimated = item.ok
+      ? `Estimated: ${item.moving ? `${item.speed.toFixed(1)} m/s ± ${(item.sigmaVelocity ?? 0).toFixed(1)} m/s` : 'stopped'}, position ± ${formatMetres(item.sigma)}, from ${item.observations ?? '?'} observations between ${formatSeconds(item.interval?.[0])} and ${formatSeconds(item.interval?.[1])}.`
+      : `Estimated: none. ${item.reason}.`;
+    return [name, measured, estimated];
+  }
+
+  function addVehicleSources(ids) {
+    sourcesWrap.hidden = false;
+    let added = 0;
+    for (const id of ids) {
+      const vehicle = snapshot?.vehicles.find(item => item.id === id);
+      for (const source of vehicle?.sources || []) { sourcesList.append(sourceItem(source)); added += 1; }
+    }
+    if (!added) sourcesList.append(emptyItem('No camera position is shown for these vehicles at this time.'));
+  }
+
+  function renderWarningDetail(item) {
+    detailKind.textContent = 'Possible conflict · estimate';
+    setTitle(`Possible conflict · ${item.labels.join(' × ')}`);
+    detailText.textContent = item.explanation || 'A possible conflict was estimated.';
+    detailText.classList.add('jr-explanation');
+    addDetail('First estimate', formatSeconds(item.firstConflict));
+    addDetail('Warning raised', `${formatSeconds(item.raisedAt)} (after 0.5 s of repeated estimates)`);
+    if (item.closest) addDetail('Closest predicted gap', `${formatMetres(item.closest.gap)} at about ${formatSeconds(item.closest.at)}`);
+    addDetail('Warning ended', item.endAt === null ? 'not yet' : `${formatSeconds(item.endAt)} · ${item.clearance.reason || 'no reason given'}`);
+    addDetail('Observed clear from', item.clearance.clearFrom === null ? 'Not observed for this warning. Leaving view or the end of the footage never counts as clearance.' : formatSeconds(item.clearance.clearFrom));
+    for (const [index, id] of item.vehicleIds.entries()) {
+      const [name, measured, estimated] = describeVehicle(id);
+      addDetail(`Vehicle ${index + 1}`, `${name}. ${measured} ${estimated}`.trim());
+    }
+    addDetail('Incident', item.incident ? `${item.incident.stateLabel} · ${item.incident.id}` : 'Not recorded');
+    addVehicleSources(item.vehicleIds);
+    if (item.incident?.url) {
+      const li = document.createElement('li');
+      const link = document.createElement('a');
+      link.className = 'a-btn a-btn--sm';
+      link.href = item.incident.url;
+      link.textContent = 'Review this warning';
+      link.dataset.testid = 'jr-warning-incident';
+      link.setAttribute('aria-label', `Review warning ${item.incident.id} in incident review`);
+      li.append(link);
+      sourcesList.prepend(li);
+    }
+  }
+
+  function renderPairDetail(pair) {
+    detailKind.textContent = `${PAIR_STATUS_WORDS[pair.status]} · estimate`;
+    setTitle(`${vehicleName(pair.a)} × ${vehicleName(pair.b)}`);
+    detailText.textContent = pair.explanation || REASON_WORDS[pair.code] || pair.reason;
+    detailText.classList.add('jr-explanation');
+    if (pair.gap !== null) addDetail('Predicted gap', `${formatMetres(pair.gap)} in ${formatSeconds(pair.timeToClosest)} (threshold 0.5 m + ${formatMetres(pair.margin)} uncertainty)`);
+    for (const [index, id] of [pair.a, pair.b].entries()) {
+      const [name, measured, estimated] = describeVehicle(id);
+      addDetail(`Vehicle ${index + 1}`, `${name}. ${measured} ${estimated}`.trim());
+    }
+    addDetail('Status', 'Not a warning yet. A warning needs 0.5 s of repeated estimates.');
+    addVehicleSources([pair.a, pair.b]);
   }
 
   function zoneName(id) {
@@ -558,6 +760,7 @@ function mount(root) {
   }
 
   function renderDetail() {
+    detailText.classList.remove('jr-explanation');
     if (!selectedId || !detail) return resetDetail();
     detailList.replaceChildren();
     sourcesList.replaceChildren();
@@ -577,6 +780,14 @@ function mount(root) {
       setTitle(zone.name || zone.id);
       detailText.textContent = zone.description || 'A protected area from the road layout.';
       return;
+    }
+    if (selectedId.startsWith('warning:')) {
+      const item = conflicts?.warnings.find(entry => `warning:${entry.id}` === selectedId);
+      if (item) return renderWarningDetail(item);
+    }
+    if (selectedId.startsWith('pair:')) {
+      const pair = conflicts?.pairs.find(entry => `pair:${entry.key}` === selectedId);
+      if (pair) return renderPairDetail(pair);
     }
     const incident = snapshot?.incidents.find(item => item.id === selectedId);
     if (incident) return renderIncidentDetail(incident);
@@ -646,9 +857,11 @@ function mount(root) {
   function renderIncidentDetail(incident) {
     detailKind.textContent = 'Incident';
     setTitle(`Incident ${incident.id}`);
-    detailText.textContent = 'An incident from the access rule is open at this time. Review it in incident review.';
+    detailText.textContent = incident.kind === 'possible_conflict'
+      ? 'A possible-conflict warning covers this time. Review it in incident review.'
+      : 'An incident from the access rule is open at this time. Review it in incident review.';
     addDetail('State', incident.state.replace(/_/g, ' '));
-    addDetail('Zone', zoneName(incident.zoneId));
+    addDetail(incident.kind === 'possible_conflict' ? 'Kind' : 'Zone', incident.kind === 'possible_conflict' ? 'Possible conflict' : zoneName(incident.zoneId));
     if (incident.pts !== null) addDetail('Local time', formatSeconds(incident.pts));
     if (incident.sourceId) addDetail('Camera', cameraName(incident.sourceId));
     if (incident.url) {

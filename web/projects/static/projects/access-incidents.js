@@ -195,12 +195,13 @@
         top.append(ack);
       }
       const title = el("strong", "aci-item-title", `${item.zone.name} · ${item.label}`);
-      const meta = el("span", "aci-item-meta",
-        `Stopped from ${clock(item.stopped_since_pts)} · rule met ${shortSecs(item.candidate_pts)}`);
+      const meta = el("span", "aci-item-meta", item.kind === "possible_conflict"
+        ? `First estimate ${clock(item.stopped_since_pts)} · warning ${shortSecs(item.candidate_pts)}`
+        : `Stopped from ${clock(item.stopped_since_pts)} · rule met ${shortSecs(item.candidate_pts)}`);
       button.append(top, title, meta);
       const ops = [];
       if (item.assignee) ops.push(`Assigned to ${item.assignee}`);
-      if (Number(item.observation_count) > 1) ops.push(`${item.observation_count} stops`);
+      if (Number(item.observation_count) > 1) ops.push(`${item.observation_count} ${item.kind === "possible_conflict" ? "warnings" : "stops"}`);
       if (item.last_action_at) ops.push(`Last action ${localTime(item.last_action_at, true)}`);
       if (ops.length) button.append(el("span", "aci-item-meta", ops.join(" · ")));
       const fileParts = [item.source_name, item.recording_filename];
@@ -266,13 +267,31 @@
   }
   function overlayObjects(time) {
     if (!current) return [];
-    const objects = [{
-      id: "zone",
-      kind: "bay",
-      label: `Protected zone: ${current.evidence.zone.name}`,
-      corners: current.evidence.zone.corners
-    }];
+    const objects = [];
+    const corners = current.evidence.zone?.corners || [];
+    if (corners.length >= 3) objects.push({ id: "zone", kind: "bay", label: `Protected zone: ${current.evidence.zone.name}`, corners });
     const nearest = nearestFrame(time);
+    if (nearest && isConflict(current)) {
+      /* Both vehicles' detector boxes at the nearest analysed time. */
+      const seen = new Set();
+      const same = evidenceFrames().filter(frame => {
+        const key = `${frame.track_id}@${Number(frame.pts).toFixed(2)}`;
+        if (Math.abs(frame.pts - nearest.pts) >= 0.06 || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      same.forEach((frame, index) => {
+        const b = frame.box;
+        objects.push({
+          id: `box-${index}`,
+          kind: "bay",
+          label: `Detector box at ${Number(frame.pts).toFixed(1)} s (${frame.label || "vehicle"}, track ${frame.track_id})`,
+          corners: [[b.x, b.y], [b.x + b.width, b.y], [b.x + b.width, b.y + b.height], [b.x, b.y + b.height]]
+        });
+      });
+      frameShown = nearest.frame_index;
+      return objects;
+    }
     if (nearest) {
       const b = nearest.box;
       objects.push({
@@ -314,6 +333,78 @@
   }
 
   /* ---- detail ---- */
+  function isConflict(incident) {
+    return incident?.kind === "possible_conflict";
+  }
+
+  function metres(value) {
+    return seconds(value) === null ? "unknown" : `${Number(value).toFixed(1)} m`;
+  }
+
+  function setSectionText(headingId, heading, help) {
+    const node = $(headingId);
+    node.textContent = heading;
+    const helpNode = node.nextElementSibling;
+    if (helpNode && helpNode.classList.contains("a-help")) helpNode.textContent = help;
+  }
+
+  function vehicleWords(vehicle) {
+    if (!vehicle) return "No estimate.";
+    if (vehicle.status !== "ok") return `No estimate: ${vehicle.reason || "insufficient observations"}.`;
+    const trail = vehicle.observed_trail || [];
+    const last = trail[trail.length - 1];
+    const measured = last
+      ? `Measured: camera position X ${Number(last.road[0]).toFixed(1)} m, Z ${Number(last.road[1]).toFixed(1)} m at ${Number(last.common_t).toFixed(1)} s common time.`
+      : "Measured: no camera position kept.";
+    const estimated = vehicle.moving
+      ? `Estimated: ${Number(vehicle.speed_mps).toFixed(1)} m/s ± ${Number(vehicle.sigma_velocity_mps).toFixed(1)} m/s, position ± ${Number(vehicle.sigma_position_m).toFixed(1)} m.`
+      : `Estimated: stopped, position ± ${Number(vehicle.sigma_position_m).toFixed(1)} m.`;
+    const interval = vehicle.input_interval || [];
+    return `${measured} ${estimated} Input: ${vehicle.observations} observations from ${Number(interval[0]).toFixed(1)} s to ${Number(interval[1]).toFixed(1)} s.`;
+  }
+
+  function renderConflictFacts(incident, clearance) {
+    const ev = incident.evidence;
+    const decision = ev.decision_evidence || {};
+    const pair = decision.pair || {};
+    const thresholds = ev.thresholds || {};
+    setSectionText("aci-times-heading", "Source time", "Seconds from the start of this camera's recording.");
+    fillDl($("aci-times"), [
+      ["First conflict estimate", clock(incident.stopped_since_pts)],
+      ["Warning raised", clock(incident.candidate_pts)],
+      ["Predicted closest approach", ev.closest ? `${metres(ev.closest.predicted_gap_m)} gap, ${Number(ev.closest.time_to_closest_s).toFixed(1)} s after ${clock(Number(ev.closest.t) - Number(ev.clock?.offset_seconds || 0))}` : "unknown"],
+      ["Warning ended", seconds(ev.end_pts) === null ? "unknown" : `${clock(ev.end_pts)} · ${clearance.reason || ""}`],
+      ["Observed clear from", seconds(clearance.observed_clear_from_pts) === null ? "Not observed" : clock(clearance.observed_clear_from_pts),
+        { testid: "incident-observed-clear", muted: seconds(clearance.observed_clear_from_pts) === null }],
+      ["Pair observed until", seconds(clearance.zone_observed_until_pts) === null ? "Unknown" : clock(clearance.zone_observed_until_pts)]
+    ]);
+    setSectionText("aci-coverage-heading", "Estimate and assumptions", "The rule's inputs. Measurements and estimates are named as such.");
+    const vehicles = decision.vehicles || [];
+    fillDl($("aci-coverage"), [
+      ["Explanation", ev.explanation || "—"],
+      ...vehicles.map((vehicle, index) => [`Vehicle ${index + 1} · ${vehicle.label}`, vehicleWords(vehicle)]),
+      ["Predicted gap at the warning", `${metres(pair.predicted_gap_m)} in ${Number(pair.time_to_closest_s).toFixed(1)} s`],
+      ["Threshold", `${metres(thresholds.gap_threshold_m)} plus ${metres(pair.margin_m)} for position uncertainty (${thresholds.margin_sigmas} sigma, at most ${metres(thresholds.max_margin_m)})`],
+      ["Motion model", `${ev.assumptions?.motion || "constant velocity"}, horizon ${Number(thresholds.horizon_seconds).toFixed(1)} s`],
+      ["Vehicle outlines", ev.assumptions?.envelopes || "assumed"],
+      ["Warning timing", `raised after ${Number(thresholds.start_seconds).toFixed(1)} s of estimates; ends after ${Number(thresholds.end_seconds).toFixed(1)} s clear or ${Number(thresholds.lost_seconds).toFixed(1)} s without a decision`],
+      ["Clearance needed", `${Number(clearance.clear_seconds_required).toFixed(1)} s of estimates with the vehicles clear of each other`],
+      ["Limit", ev.note || "A short motion estimate does not predict a collision or driver intent."]
+    ]);
+    $("aci-insufficient").hidden = true;
+    $("aci-reasons").replaceChildren();
+    fillDl($("aci-refs"), [
+      ["Origin", "conflict rule (estimate from mapped camera positions)"],
+      ["Rule version", ev.rule_version],
+      ["Analysis", ev.analysis_id],
+      ["Match set", ev.match_set_id],
+      ["Warning", `${ev.warning_id} · pair ${ev.pair}`],
+      ["Clock", `execution ${ev.clock?.execution_id} · offset ${Number(ev.clock?.offset_seconds || 0).toFixed(2)} s`],
+      ["Open in junction view", `/junction/recorded?set=${ev.match_set_id}&t=${Number(ev.warning_t).toFixed(1)}`],
+      ["Evidence digest", shortSha(incident.evidence_sha256)]
+    ]);
+  }
+
   function renderDetail(incident) {
     const changed = !current || current.id !== incident.id;
     current = incident;
@@ -321,7 +412,12 @@
     body.hidden = false;
     detailEmpty.hidden = true;
     heading.textContent = `${incident.zone.name} · ${incident.label}`;
-    $("aci-origin").textContent = incident.origin_text;
+    $("aci-origin").textContent = isConflict(incident)
+      ? "Found by the conflict rule from mapped camera positions. It is an estimate for you to review."
+      : incident.origin_text;
+    $("aci-overlay-caption").textContent = isConflict(incident)
+      ? "Outlines: the detector's boxes of both vehicles at the nearest evidence frame in this camera."
+      : "Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.";
     const recordingParts = [incident.recording.source_name, incident.recording.filename,
       runWords(incident.run) || `run ${incident.execution_id.slice(0, 8)}`, `track ${incident.track_id}`];
     $("aci-recording").textContent = recordingParts.join(" · ");
@@ -366,6 +462,38 @@
     $("aci-jump-clear").disabled = seconds(clearance.observed_clear_from_pts) === null || !available;
 
     const ev = incident.evidence;
+    $("aci-observations-help").textContent = isConflict(incident)
+      ? "The same vehicles came close again before the warning was observed clear, so these warnings are one incident."
+      : "The zone was not observed clear between these stops, so they are one incident.";
+    const ptsLabel = root.querySelector("label[for='aci-source-pts']");
+    if (ptsLabel) ptsLabel.textContent = isConflict(incident)
+      ? "Recording time when you saw the vehicles clear of each other (seconds)"
+      : "Recording time when you saw the zone clear (seconds)";
+    const jumpWords = isConflict(incident)
+      ? { first_seen_pts: "First estimate", stopped_since_pts: "First estimate", candidate_pts: "Warning raised", observed_clear_from_pts: "Observed clear" }
+      : { first_seen_pts: "First seen", stopped_since_pts: "Stopped since", candidate_pts: "Rule met", observed_clear_from_pts: "Observed clear" };
+    for (const button of root.querySelectorAll("[data-jump]")) {
+      if (jumpWords[button.dataset.jump]) button.textContent = jumpWords[button.dataset.jump];
+      if (button.dataset.jump === "first_seen_pts") button.hidden = isConflict(incident);
+    }
+    if (isConflict(incident)) {
+      renderConflictFacts(incident, clearance);
+      renderObservations(incident, available);
+      renderReview(incident, { reset: changed });
+      renderHistory(incident.actions || []);
+      renderRelated(incident.related || []);
+      if (changed) {
+        repeatResult.replaceChildren();
+        repeatButton.disabled = false;
+      }
+      repeatButton.hidden = !incident.reproduce_url;
+      for (const button of list.querySelectorAll(".aci-item")) {
+        button.setAttribute("aria-pressed", String(button.dataset.incidentId === incident.id));
+      }
+      return;
+    }
+    setSectionText("aci-times-heading", "Source time", "Seconds from the start of the recording.");
+    setSectionText("aci-coverage-heading", "Observation coverage", "What the detector run actually analysed.");
     fillDl($("aci-times"), [
       ["First seen in zone", clock(incident.first_seen_pts)],
       ["Stopped since", clock(incident.stopped_since_pts)],
@@ -446,24 +574,28 @@
     target.replaceChildren();
     if (!many) return;
     $("aci-observation-count").textContent = `(${observations.length})`;
+    $("aci-observations-heading").firstChild.textContent = isConflict(incident) ? "Related warnings " : "Repeated stops ";
     for (const obs of observations) {
       const n = Number(obs.sequence) + 1;
       const li = el("li", "aci-obs");
       const text = el("div", "aci-obs-text");
-      text.append(el("strong", "", `Stop ${n}`));
-      text.append(el("span", "aci-obs-times",
-        `Stopped from ${shortSecs(obs.stopped_since_pts)} · rule met ${shortSecs(obs.candidate_pts)} · last seen ${shortSecs(obs.last_observed_pts)}`));
+      const conflict = isConflict(incident);
+      text.append(el("strong", "", conflict ? `Warning ${n}` : `Stop ${n}`));
+      text.append(el("span", "aci-obs-times", conflict
+        ? `First estimate ${shortSecs(obs.stopped_since_pts)} · warning ${shortSecs(obs.candidate_pts)} · observed until ${shortSecs(obs.last_observed_pts)}`
+        : `Stopped from ${shortSecs(obs.stopped_since_pts)} · rule met ${shortSecs(obs.candidate_pts)} · last seen ${shortSecs(obs.last_observed_pts)}`));
       if (obs.evidence_status === "insufficient") text.append(chip("Insufficient", "a-chip--attention"));
       li.append(text);
       if (available) {
         const jumps = el("div", "aci-obs-jumps");
         jumps.setAttribute("role", "group");
-        jumps.setAttribute("aria-label", `Go to stop ${n}`);
-        for (const [field, words] of [["stopped_since_pts", "Stopped since"], ["candidate_pts", "Rule met"]]) {
+        jumps.setAttribute("aria-label", conflict ? `Go to warning ${n}` : `Go to stop ${n}`);
+        const fields = conflict ? [["stopped_since_pts", "First estimate"], ["candidate_pts", "Warning"]] : [["stopped_since_pts", "Stopped since"], ["candidate_pts", "Rule met"]];
+        for (const [field, words] of fields) {
           if (seconds(obs[field]) === null) continue;
           const button = el("button", "a-btn a-btn--sm", words);
           button.type = "button";
-          button.setAttribute("aria-label", `Stop ${n}: go to ${words.toLowerCase()}, ${Number(obs[field]).toFixed(1)} seconds`);
+          button.setAttribute("aria-label", `${conflict ? "Warning" : "Stop"} ${n}: go to ${words.toLowerCase()}, ${Number(obs[field]).toFixed(1)} seconds`);
           button.dataset.testid = `incident-observation-${n}-${field}`;
           button.addEventListener("click", () => seek(obs[field]));
           jumps.append(button);
@@ -529,14 +661,24 @@
     $("aci-mark-pending").disabled = pendingBlocked;
     pendingHelp.hidden = !pendingBlocked;
     pendingHelp.textContent = pendingBlocked
-      ? (incident.clearance_refusal || "The recording has not shown the zone clear yet, so clearance cannot be marked pending.")
+      ? (incident.clearance_refusal || (isConflict(incident)
+        ? "The recording has not shown the vehicles clear of each other yet, so clearance cannot be marked pending."
+        : "The recording has not shown the zone clear yet, so clearance cannot be marked pending."))
       : "";
     $("aci-clear").disabled = allowed.has("confirm_clearance") && Boolean(incident.clearance_refusal);
     if (allowed.has("confirm_clearance") && (reset || sourcePts.value === "") && observedClear !== null) {
       sourcePts.value = observedClear.toFixed(1);
     }
 
-    const words = {
+    const words = isConflict(incident) ? {
+      needs_review: "Watch both cameras from the first estimate. Confirm if the vehicles really approach each other. Dismiss it with a reason if not. The warning is an estimate, not a prediction of a collision.",
+      confirmed: "Record what you do about the warning, for example a call to the site team.",
+      monitoring: "Keep watching. When the recording shows the vehicles clear of each other, mark clearance pending.",
+      clearance_pending: incident.clearance_refusal
+        || `The recording shows the vehicles clear of each other from ${clock(observedClear)}. Check it, then confirm clearance. This does not prove the junction is safe.`,
+      dismissed: "This warning was dismissed. You can still add a note.",
+      closed: "This warning is closed. You can still add a note."
+    } : {
       needs_review: "Watch the footage from the stop. Confirm if a vehicle blocks the protected zone. Dismiss it with a reason if not.",
       confirmed: "Record what you do about the blocked zone, for example a call to security.",
       monitoring: "Keep watching the zone. When the recording shows it clear, mark clearance pending.",

@@ -1839,7 +1839,8 @@ class AccessIncident(_GuardedModel):
     """
 
     KIND_BLOCKED_ACCESS = "blocked_access"
-    KIND_CHOICES = [(KIND_BLOCKED_ACCESS, "Blocked access")]
+    KIND_POSSIBLE_CONFLICT = "possible_conflict"
+    KIND_CHOICES = [(KIND_BLOCKED_ACCESS, "Blocked access"), (KIND_POSSIBLE_CONFLICT, "Possible conflict")]
     SUFFICIENT, INSUFFICIENT = "sufficient", "insufficient"
     EVIDENCE_CHOICES = [(SUFFICIENT, "Sufficient"), (INSUFFICIENT, "Insufficient")]
     NEEDS_REVIEW, CONFIRMED, DISMISSED, CLOSED = "needs_review", "confirmed", "dismissed", "closed"
@@ -2192,3 +2193,32 @@ class CameraMatchSet(_FrozenModel):
 
     class Meta:
         ordering = ("-created_at", "-id")
+
+
+class ConflictAnalysis(_FrozenModel):
+    """Junction Zero phase 04: possible vehicle conflicts found in one match set by one rule version.
+
+    The analysis is a pure function of the match set's mapped observations and the stored parameters, so it can be
+    repeated. Each warning keeps its input interval, positions, motion assumptions, thresholds and uncertainty.
+    Warnings become ``possible_conflict`` incidents that use the phase 02 review, response and clearance process.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="conflict_analyses")
+    match_set = models.ForeignKey(CameraMatchSet, on_delete=models.PROTECT, related_name="conflict_analyses")
+    rule_version = models.CharField(max_length=64)
+    parameters = models.JSONField()
+    warnings = models.JSONField()
+    timeline = models.JSONField()
+    stats = models.JSONField()
+    sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("match_set", "rule_version", "created_by"), name="conflictanalysis_unique_rule_per_set"
+            ),
+        )

@@ -11,7 +11,7 @@ import uuid
 
 from django.core.files.storage import default_storage
 from django.db.models import Q
-from django.http import HttpRequest, JsonResponse
+from django.http import Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
@@ -329,16 +329,28 @@ def access_incident_reproduce(request: HttpRequest, incident_id):
     from .operations import executions
 
     incident = get_object_or_404(_owned(request.user), id=incident_id)
-    try:
-        candidates = executions.reproduce_access_candidates(incident.execution)
-    except executions.AccessReproduceUnavailable as error:
-        return _error(str(error), 409)
-    recomputed = {}
-    for candidate in candidates:
+    if incident.kind == AccessIncident.KIND_POSSIBLE_CONFLICT:
+        from .conflict_views import analysis_for_incident
+        from .operations import conflict_incidents
+        from .road_views import _ordered_members
+
+        analysis = analysis_for_incident(incident)
+        if analysis.created_by_id != request.user.pk:
+            raise Http404("The analysis was not found.")
+        recomputed = conflict_incidents.reproduce(incident, analysis, _ordered_members(analysis.match_set))
+        source = "the stored camera positions"
+    else:
         try:
-            recomputed[candidate["identity_sha256"]] = service.evidence_digest(candidate)
-        except service.CandidateValidationError:
-            recomputed[candidate["identity_sha256"]] = None
+            candidates = executions.reproduce_access_candidates(incident.execution)
+        except executions.AccessReproduceUnavailable as error:
+            return _error(str(error), 409)
+        recomputed = {}
+        for candidate in candidates:
+            try:
+                recomputed[candidate["identity_sha256"]] = service.evidence_digest(candidate)
+            except service.CandidateValidationError:
+                recomputed[candidate["identity_sha256"]] = None
+        source = "the stored detections"
     observations = [
         {
             "identity_sha256": row.identity_sha256,
@@ -354,10 +366,10 @@ def access_incident_reproduce(request: HttpRequest, incident_id):
     noun = "observation" if total == 1 else "observations"
     if reproduced:
         same = "the same evidence" if total == 1 else f"the same evidence for all {total} {noun}"
-        message = f"The rule was repeated on the stored detections. It produced {same}."
+        message = f"The rule was repeated on {source}. It produced {same}."
     else:
         message = (
-            f"The rule was repeated on the stored detections. {differing} of {total} {noun} "
+            f"The rule was repeated on {source}. {differing} of {total} {noun} "
             "did not produce the same evidence."
         )
     return _no_store(JsonResponse({"reproduced": reproduced, "observations": observations, "message": message}))

@@ -943,6 +943,7 @@ def _incidents_at(user, members, t: float) -> list[dict]:
         found.append(
             {
                 "id": str(incident.id),
+                "kind": incident.kind,
                 "state": incident.state,
                 "zone_id": incident.zone_id,
                 "zone_name": incident.zone_name,
