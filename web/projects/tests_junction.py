@@ -11,7 +11,7 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 
-from .junction_data import example_scene
+from .junction_data import example_scene, simulation_scenarios, simulation_scene, sumo_scene
 from .tests import grant
 
 
@@ -91,3 +91,136 @@ class JunctionPageTests(TestCase):
             if re.match(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", query["sql"], re.I)
         ]
         self.assertEqual(writes, [])
+
+
+class JunctionSimulationTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("simulation-viewer")
+        grant(self.user, "viewer")
+        self.client.force_login(self.user)
+        self.url = reverse("junction-simulation")
+
+    def test_simulation_is_identified_and_accessible_to_a_signed_in_viewer(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.context["simulation_enabled"])
+        scene = response.context["scene_data"]
+        self.assertEqual(scene["origin"], "simulation")
+        self.assertEqual(scene["simulation"]["duration_seconds"], 48)
+        self.assertFalse(scene["incidents"][0]["active"])
+        self.assertContains(response, "Simulation only. No camera or AI detector.")
+        self.assertContains(response, 'data-testid="simulation-play"')
+        self.assertContains(response, "They do not create real incident records.")
+
+    def test_read_only_route_does_not_write_application_records(self):
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(any(re.match(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", query["sql"], re.I)
+                             for query in queries.captured_queries))
+        for method in ("post", "put", "patch", "delete"):
+            self.assertEqual(getattr(self.client, method)(self.url).status_code, 405)
+
+    def test_anonymous_users_must_sign_in(self):
+        response = Client().get(self.url)
+        self.assertRedirects(response, "/login/?next=%2Fjunction%2Fsimulation", fetch_redirect_response=False)
+
+    def test_simulation_configuration_does_not_change_the_static_example(self):
+        original = example_scene()
+        scene = simulation_scene()
+        scene["vehicles"][0]["x"] = 500
+        self.assertEqual(example_scene(), original)
+        self.assertEqual(example_scene()["origin"], "illustrative")
+        self.assertEqual(resolve(self.url).func.athena_access, {"GET": "view"})
+
+
+class JunctionSumoSceneTests(SimpleTestCase):
+    """Prepared SUMO files are simulation data, not arbitrary source paths."""
+
+    SCENARIOS = ("normal-traffic", "blocked-access", "permitted-stop", "approaching-conflict", "car-breakdown")
+
+    def test_all_selector_choices_resolve_to_identified_simulation_data(self):
+        self.assertEqual(tuple(item["id"] for item in simulation_scenarios()), self.SCENARIOS)
+        for scenario in self.SCENARIOS:
+            with self.subTest(scenario=scenario):
+                scene = sumo_scene(scenario)
+                self.assertEqual(scene["schema_version"], 1)
+                self.assertEqual(scene["origin"], "simulation")
+                self.assertEqual(scene["coordinate_system"]["type"], "sumo-road-plane")
+                self.assertEqual(scene["simulation"]["source"], "sumo")
+                self.assertEqual(scene["simulation"]["scenario_id"], scenario)
+                self.assertEqual(scene["simulation"]["duration_seconds"], 60)
+                self.assertEqual(scene["replay"]["position_reference"], "vehicle-centre")
+                self.assertRegex(scene["replay"]["source_sha256"], r"^[0-9a-f]{64}$")
+                self.assertEqual(
+                    set(scene["replay"]["tracks"]),
+                    {vehicle["id"] for vehicle in scene["vehicles"]},
+                )
+                self.assertFalse(scene["incidents"][0]["active"])
+
+    def test_unknown_and_path_like_ids_are_refused(self):
+        for scenario in ("", "missing", "../manifest", "../../../../etc/passwd", "/etc/passwd", "normal-traffic.json"):
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError):
+                sumo_scene(scenario)
+
+    def test_request_snapshot_cannot_modify_another_snapshot_or_static_example(self):
+        original = sumo_scene("blocked-access")
+        modified = sumo_scene("blocked-access")
+        static = example_scene()
+        modified["replay"]["tracks"]["van-01"][0]["x"] = 500
+        modified["simulation"]["chapters"].clear()
+        self.assertEqual(sumo_scene("blocked-access"), original)
+        self.assertEqual(example_scene(), static)
+
+
+class JunctionSumoPageTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user("sumo-viewer")
+        grant(self.user, "viewer")
+        self.client.force_login(self.user)
+        self.url = reverse("junction-simulation")
+
+    def test_viewer_can_load_every_whitelisted_scenario_without_database_writes(self):
+        for scenario in JunctionSumoSceneTests.SCENARIOS:
+            with self.subTest(scenario=scenario):
+                with CaptureQueriesContext(connection) as queries:
+                    response = self.client.get(self.url, {"scenario": scenario})
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["sumo_enabled"])
+                self.assertEqual(response.context["selected_scenario"], scenario)
+                self.assertEqual(response.context["scene_data"], sumo_scene(scenario))
+                self.assertContains(response, "SUMO replay. No camera or AI detector.")
+                self.assertContains(response, 'id="simulation-scrub"')
+                self.assertContains(response, 'max="60"')
+                self.assertContains(response, "0.0 / 60.0 s")
+                self.assertFalse(any(
+                    re.match(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", query["sql"], re.I)
+                    for query in queries.captured_queries
+                ))
+
+    def test_default_stays_the_scripted_demonstration(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.context["sumo_enabled"])
+        self.assertEqual(response.context["selected_scenario"], "")
+        self.assertEqual(response.context["scene_data"], simulation_scene())
+        self.assertContains(response, "Scripted access demonstration")
+
+    def test_invalid_query_values_return_404(self):
+        for scenario in ("missing", "../manifest", "/etc/passwd", "normal-traffic.json"):
+            with self.subTest(scenario=scenario):
+                response = self.client.get(self.url, {"scenario": scenario})
+                self.assertEqual(response.status_code, 404)
+
+    def test_sumo_route_remains_authenticated_and_read_only(self):
+        response = Client().get(self.url, {"scenario": "blocked-access"})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+        response = self.client.head(self.url, {"scenario": "blocked-access"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"")
+        for method in ("post", "put", "patch", "delete"):
+            with self.subTest(method=method):
+                response = getattr(self.client, method)(self.url + "?scenario=blocked-access")
+                self.assertEqual(response.status_code, 405)
+        self.assertEqual(resolve(self.url).func.athena_access, {"GET": "view"})

@@ -24,8 +24,8 @@ async function context(options = {}) {
   return result;
 }
 
-async function ready(page, expected = 'ready') {
-  await page.goto(args.base + '/junction');
+async function ready(page, expected = 'ready', target = '/junction') {
+  await page.goto(args.base + target);
   await page.waitForFunction(state => document.getElementById('junction-workspace')?.dataset.renderState === state, expected);
   await page.evaluate(() => document.fonts.ready);
 }
@@ -102,6 +102,138 @@ try {
     }
   }
   results.push('Light/dark themes at 1440, 1024, 820, 390 and 320px; no browser/CSP/request errors');
+
+  for (const [width, height] of [[1440, 858], [1366, 768], [1280, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const controls = await page.locator('.junction-controls').boundingBox();
+    assert.ok(controls.y >= 0 && controls.y + controls.height <= height, `View controls must fit ${width}x${height}.`);
+  }
+  results.push('Static scene controls fit common laptop window heights without page scrolling');
+
+  await page.setViewportSize({ width: 1440, height: 858 });
+  const simulationWrites = [];
+  const recordWrite = request => { if (!['GET', 'HEAD'].includes(request.method())) simulationWrites.push(request.method() + ' ' + request.url()); };
+  page.on('request', recordWrite);
+  await ready(page, 'ready', '/junction/simulation');
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'No alert');
+  assert.match(await page.getByTestId('junction-source-notice').innerText(), /No camera or AI detector/);
+  const initialSimulationPixels = await canvas.screenshot();
+  await page.getByTestId('simulation-play').click();
+  await page.waitForFunction(() => Number(document.getElementById('junction-workspace').dataset.simulationTime) > 0.4);
+  await page.getByTestId('simulation-play').click();
+  assert.equal(await workspace.getAttribute('data-playing'), 'false');
+  assert.ok(!initialSimulationPixels.equals(await canvas.screenshot()), 'Simulation playback must move rendered vehicles.');
+  await page.getByRole('button', { name: 'Conflict warning', exact: true }).click();
+  assert.equal(await workspace.getAttribute('data-conflict'), 'true');
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Needs review');
+  await page.getByTestId('simulation-confirm').click();
+  await page.getByTestId('simulation-respond').click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Monitoring');
+  assert.ok(await page.getByTestId('simulation-close').isDisabled());
+  await capture(page, 'junction-simulation-conflict');
+  await page.getByTestId('simulation-play').click();
+  await page.waitForFunction(() => document.getElementById('junction-workspace').dataset.clearanceReady === 'true', null, { timeout: 25000 });
+  await page.getByTestId('simulation-play').click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Clearance pending');
+  await page.getByTestId('simulation-close').click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Closed');
+  assert.match(await page.locator('#simulation-history').innerText(), /Simulated clearance confirmed/);
+  await page.getByRole('button', { name: 'Blocked access', exact: true }).click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Needs review');
+  await page.getByTestId('simulation-dismiss').click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Dismissed');
+  await page.getByTestId('simulation-restart').click();
+  assert.equal(await workspace.getAttribute('data-simulation-time'), '0.000');
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'No alert');
+  assert.deepEqual(simulationWrites, [], 'Simulated review must not write to the server.');
+  page.off('request', recordWrite);
+  results.push('Simulation playback, proximity warning, review, response, clearance, dismissal and reset without server writes');
+
+  for (const [width, height] of [[1440, 858], [1366, 768], [1280, 720], [390, 844], [320, 740]]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+    if (width >= 1000) {
+      const controls = await page.getByTestId('simulation-playback').boundingBox();
+      assert.ok(controls.y >= 0 && controls.y + controls.height <= height, `Playback controls must fit ${width}x${height}.`);
+    }
+    if (width === 390) await capture(page, 'junction-simulation-mobile');
+  }
+  results.push('Simulation controls fit laptop windows and stack without overflow on phones');
+
+  // Load actual SUMO exports through the same read-only Athena page.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const [scenario, at, expected, warning] of [
+    ['normal-traffic', 20, 'No alert', false],
+    ['blocked-access', 18, 'Needs review', false],
+    ['permitted-stop', 18, 'No alert', false],
+    ['approaching-conflict', 3, 'No alert', true],
+  ]) {
+    await page.getByTestId('simulation-scenario-select').selectOption(scenario);
+    await Promise.all([
+      page.waitForURL('**/junction/simulation?scenario=' + scenario),
+      page.getByTestId('simulation-scenario-load').click(),
+    ]);
+    await page.waitForFunction(() => document.getElementById('junction-workspace')?.dataset.renderState === 'ready');
+    assert.equal(await workspace.getAttribute('data-scenario'), scenario);
+    assert.match(await page.getByTestId('junction-source-notice').innerText(), /SUMO replay/);
+    assert.equal(await page.getByTestId('simulation-scrub').getAttribute('max'), '60');
+    await page.getByTestId('simulation-scrub').evaluate((element, value) => {
+      element.value = value;
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    }, String(at));
+    assert.equal(await workspace.getAttribute('data-incident-state'), expected, scenario);
+    assert.equal(await workspace.getAttribute('data-conflict'), String(warning), scenario);
+    assert.match(await page.getByTestId('simulation-evidence').innerText(), /SUMO telemetry/);
+    if (scenario === 'blocked-access') {
+      await page.getByTestId('simulation-confirm').click();
+      await page.getByTestId('simulation-respond').click();
+      assert.equal(await workspace.getAttribute('data-incident-state'), 'Monitoring');
+    }
+    await capture(page, 'junction-sumo-' + scenario);
+    await page.getByTestId('simulation-scrub').evaluate(element => {
+      element.value = '60'; element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    assert.equal(await workspace.getAttribute('data-vehicle-count'), '0');
+    assert.equal(await page.getByTestId('junction-object-van-01').getAttribute('data-present'), 'false');
+    await page.getByTestId('junction-object-van-01').click();
+    assert.match(await page.getByTestId('junction-selection-details').innerText(), /Not present at this replay time/);
+    assert.match(await page.getByTestId('simulation-time').innerText(), /60.0 \/ 60.0 s/);
+    for (const [width, height] of [[1366, 768], [1280, 720], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      if (width >= 1000) {
+        const box = await page.getByTestId('simulation-playback').boundingBox();
+        assert.ok(box.y + box.height <= height, `SUMO playback must fit ${width}x${height}`);
+      }
+    }
+  }
+  results.push('Four real SUMO replays: selector, rule outcomes, dynamic clock, vehicle departures, laptop/mobile layout');
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await ready(page, 'ready', '/junction/simulation?scenario=car-breakdown');
+  await page.getByRole('button', { name: 'Traffic and queue', exact: true }).click();
+  assert.ok(Number(await workspace.getAttribute('data-vehicle-count')) >= 8);
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Needs review');
+  await page.getByTestId('junction-object-example-access').click();
+  assert.match(await page.getByTestId('junction-selection-details').innerText(), /Broken-down car/);
+  await page.getByTestId('simulation-confirm').click();
+  await page.getByTestId('simulation-respond').click();
+  assert.equal(await workspace.getAttribute('data-incident-state'), 'Monitoring');
+  assert.ok(await page.getByTestId('simulation-close').isDisabled());
+  await capture(page, 'junction-sumo-breakdown-traffic');
+  await page.getByTestId('simulation-scrub').evaluate(element => {
+    element.value = '60'; element.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  assert.equal(await workspace.getAttribute('data-vehicle-count'), '3');
+  assert.equal(await workspace.getAttribute('data-clearance-ready'), 'false');
+  assert.equal(await page.getByTestId('junction-object-breakdown-car').getAttribute('data-present'), 'true');
+  assert.ok(await page.getByTestId('simulation-close').isDisabled());
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+  results.push('23-car breakdown replay: busy traffic, linked incident, manual response, queue and unresolved final occupancy');
+
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(args.base + '/operations');
   await page.getByTestId('twin-preview').locator('summary').click();

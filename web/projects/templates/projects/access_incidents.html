@@ -1,0 +1,131 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}Incident review{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'projects/access-incidents.css' %}">{% endblock %}
+{% block content %}
+<div class="aci" id="aci" data-testid="incident-review" data-state="loading">
+  <header class="a-pagehead aci-pagehead">
+    <div>
+      <p class="a-eyebrow">Junction Zero</p>
+      <h1 class="a-h1">Incident review</h1>
+      <p class="a-lead">Blocked-access candidates that a detector run found in recorded footage. You review the evidence, then confirm, dismiss or close each one.</p>
+    </div>
+    <div class="a-pagehead-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-page' %}">Junction Zero</a></div>
+  </header>
+
+  <div class="a-note aci-note" data-testid="incident-review-notice">
+    {% icon "info" 20 %}
+    <div>
+      <p><strong>Detector results are candidates.</strong> Only your decision confirms or dismisses an incident.</p>
+      <p>An incident closes only when the recording shows the zone clear. Lost visibility or the end of a recording never clears it.</p>
+    </div>
+  </div>
+
+  <div class="aci-grid">
+    <section class="a-card aci-list-card" aria-labelledby="aci-list-heading">
+      <div class="a-card-head aci-list-head">
+        <h2 class="a-h2" id="aci-list-heading">Incidents <span class="aci-count" id="aci-count" data-testid="incident-count"></span></h2>
+        <div class="aci-filter">
+          <label class="a-sr" for="aci-state-filter">Show incidents in this state</label>
+          <select class="a-select aci-select" id="aci-state-filter" data-testid="incident-state-filter">
+            <option value="">All states</option>
+            <option value="needs_review">Needs review</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="dismissed">Dismissed</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>
+      </div>
+      <p class="a-help aci-list-status" id="aci-list-status" role="status" aria-live="polite" data-testid="incident-list-status">Loading incidents…</p>
+      <ul class="aci-list" id="aci-list" aria-label="Incidents, newest run first" data-testid="incident-list"></ul>
+      <div class="aci-empty" id="aci-empty" data-testid="incident-empty" hidden>
+        {% icon "alert" 32 %}
+        <h3 class="a-h3">No incidents yet</h3>
+        <p class="a-help">Incidents appear here after a vehicle-access run on a recording finds a vehicle stopped in a protected zone.</p>
+      </div>
+    </section>
+
+    <section class="a-card aci-detail" id="aci-detail" aria-labelledby="aci-detail-heading" data-testid="incident-detail">
+      <div class="a-card-head aci-detail-head">
+        <div class="aci-detail-title">
+          <p class="a-eyebrow" id="aci-origin" data-testid="incident-origin">Detector result on recorded footage</p>
+          <h2 class="a-h2" id="aci-detail-heading" tabindex="-1" data-testid="incident-title">Choose an incident</h2>
+          <p class="a-help" id="aci-recording" data-testid="incident-recording"></p>
+        </div>
+        <div class="aci-chips" id="aci-chips"></div>
+      </div>
+      <div class="a-card-body aci-detail-body" id="aci-detail-body" hidden>
+        <div class="a-note a-note--bad" id="aci-media-missing" data-testid="incident-media-missing" hidden>
+          {% icon "alert" 20 %}
+          <div><p><strong>The recording is not available.</strong> Its file is missing or you cannot open it, so the footage cannot be shown. The detector evidence below is still recorded.</p></div>
+        </div>
+        <div class="aci-replay" id="aci-replay">
+          {% include "projects/components/_replay_surface.html" with video_id="aci-video" video_label="Recorded footage for the selected incident" %}
+          <div class="aci-jumps" role="group" aria-label="Go to a source time">
+            <button type="button" class="a-btn a-btn--sm" data-jump="first_seen_pts">First seen</button>
+            <button type="button" class="a-btn a-btn--sm" data-jump="stopped_since_pts">Stopped since</button>
+            <button type="button" class="a-btn a-btn--sm" data-jump="candidate_pts">Rule met</button>
+            <button type="button" class="a-btn a-btn--sm" data-jump="observed_clear_from_pts" id="aci-jump-clear">Observed clear</button>
+          </div>
+          <p class="a-help" id="aci-overlay-caption" data-testid="incident-overlay-caption">Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.</p>
+        </div>
+
+        <div class="a-note a-note--warn" id="aci-insufficient" data-testid="incident-insufficient" hidden>
+          {% icon "alert" 20 %}
+          <div><p><strong>Evidence is insufficient.</strong> The detector could not fully support the stop or its duration. Review the footage before you decide.</p><ul class="aci-reasons" id="aci-reasons"></ul></div>
+        </div>
+
+        <div class="aci-facts">
+          <section aria-labelledby="aci-times-heading">
+            <h3 class="a-h3" id="aci-times-heading">Source time</h3>
+            <p class="a-help">Seconds from the start of the recording.</p>
+            <dl class="aci-dl" id="aci-times" data-testid="incident-times"></dl>
+          </section>
+          <section aria-labelledby="aci-coverage-heading">
+            <h3 class="a-h3" id="aci-coverage-heading">Observation coverage</h3>
+            <p class="a-help">What the detector run actually analysed.</p>
+            <dl class="aci-dl" id="aci-coverage" data-testid="incident-coverage"></dl>
+          </section>
+        </div>
+
+        <section class="aci-review" aria-labelledby="aci-review-heading" data-testid="incident-review-controls">
+          <h3 class="a-h3" id="aci-review-heading">Your decision</h3>
+          <p class="a-help" id="aci-review-help"></p>
+          <div class="aci-review-fields" id="aci-review-fields">
+            <div class="a-field aci-time-field" id="aci-time-field">
+              <label class="a-label" for="aci-source-pts">Recording time you reviewed (seconds)</label>
+              <div class="aci-time-row">
+                <input class="a-input aci-time-input" id="aci-source-pts" type="number" min="0" step="0.1" inputmode="decimal" data-testid="incident-source-pts">
+                <button type="button" class="a-btn a-btn--sm" id="aci-use-time" data-testid="incident-use-time">Use current video time</button>
+              </div>
+            </div>
+            <div class="aci-actions" id="aci-actions">
+              <button type="button" class="a-btn a-btn--primary" id="aci-confirm" data-action="confirm" data-needs="label" data-testid="incident-confirm">Confirm incident</button>
+              <button type="button" class="a-btn a-btn--primary" id="aci-clear" data-action="confirm_clearance" data-needs="label" data-testid="incident-confirm-clearance">Confirm clearance</button>
+            </div>
+            <div class="a-field aci-dismiss" id="aci-dismiss-field">
+              <label class="a-label" for="aci-reason">Reason for dismissing</label>
+              <p class="a-help" id="aci-reason-help">Required. For example: permitted vehicle, not stopped, wrong zone, detector error.</p>
+              <textarea class="a-textarea aci-reason" id="aci-reason" maxlength="1000" aria-describedby="aci-reason-help" data-testid="incident-reason"></textarea>
+              <div><button type="button" class="a-btn" id="aci-dismiss" data-action="dismiss" data-needs="label" data-testid="incident-dismiss">Dismiss incident</button></div>
+            </div>
+          </div>
+          <p class="a-error" id="aci-error" role="alert" data-testid="incident-error" hidden></p>
+          <p class="a-help" id="aci-done" role="status" aria-live="polite" data-testid="incident-done"></p>
+        </section>
+
+        <section class="aci-history-section" aria-labelledby="aci-history-heading">
+          <h3 class="a-h3" id="aci-history-heading">History</h3>
+          <ol class="aci-history" id="aci-history" data-testid="incident-history"></ol>
+        </section>
+
+        <details class="aci-refs">
+          <summary>Technical references</summary>
+          <dl class="aci-dl aci-dl--mono" id="aci-refs" data-testid="incident-refs"></dl>
+        </details>
+      </div>
+      <p class="a-help aci-detail-empty" id="aci-detail-empty" data-testid="incident-detail-empty">Select an incident from the list to review its evidence.</p>
+    </section>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'projects/replay-surface.js' %}"></script><script src="{% static 'projects/access-incidents.js' %}"></script>{% endblock %}

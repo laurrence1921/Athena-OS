@@ -30,6 +30,7 @@ web/staticfiles/
 web/.env
 *.sqlite3
 .venv-web/
+.venv-sumo/
 
 # Local secrets and environment files must never ship
 .env

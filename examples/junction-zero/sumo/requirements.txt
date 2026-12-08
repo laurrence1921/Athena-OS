@@ -1,0 +1,2 @@
+# Install only in the separate .venv-sumo environment.
+eclipse-sumo==1.29.0

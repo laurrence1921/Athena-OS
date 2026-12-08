@@ -1,0 +1,24 @@
+{
+  "id": "blocked-access",
+  "title": "Blocked access",
+  "description": "A delivery van stops in protected access for 20 seconds. An operator can review the alert and confirm clearance.",
+  "permitted_vehicle_ids": [],
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 12,
+      "label": "Stopped van"
+    },
+    {
+      "time": 18,
+      "label": "Review alert"
+    },
+    {
+      "time": 40,
+      "label": "Check clearance"
+    }
+  ]
+}

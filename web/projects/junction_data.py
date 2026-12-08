@@ -6,7 +6,20 @@ live feeds, or persisted incidents. Road dimensions use illustrative metres.
 
 from __future__ import annotations
 
+import json
+import math
 from copy import deepcopy
+from pathlib import Path
+
+
+_SUMO_SCENARIOS = {
+    "normal-traffic": "Normal traffic",
+    "blocked-access": "Blocked access",
+    "permitted-stop": "Permitted stop",
+    "approaching-conflict": "Approaching conflict",
+    "car-breakdown": "Car breakdown with traffic",
+}
+_SUMO_REPLAYS = Path(__file__).resolve().parent / "static" / "projects" / "sumo-replays"
 
 
 _EXAMPLE_SCENE = {
@@ -83,3 +96,66 @@ _EXAMPLE_SCENE = {
 def example_scene() -> dict:
     """Return an independent example snapshot for one request."""
     return deepcopy(_EXAMPLE_SCENE)
+
+
+def simulation_scene() -> dict:
+    """Describe a local scripted demonstration, with no camera observations."""
+    scene = example_scene()
+    scene["origin"] = "simulation"
+    scene["title"] = "Hospital access simulation"
+    scene["timestamp_label"] = "Simulated time"
+    scene["view"] = {"zoom": 1.6, "target": {"x": 0, "z": -12}}
+    scene["coordinate_system"]["description"] = "Assumed dimensions for a scripted simulation. No camera calibration."
+    scene["simulation"] = {
+        "source": "scripted",
+        "duration_seconds": 48,
+        "stop_seconds": 5,
+        "clear_seconds": 3,
+        "prediction_seconds": 5,
+        "description": "A van stops in protected access. A car approaches, waits, and proceeds after the van reverses away.",
+        "chapters": [
+            {"time": 0, "label": "Arrival"},
+            {"time": 12, "label": "Blocked access"},
+            {"time": 19, "label": "Conflict warning"},
+            {"time": 34, "label": "Clearance"},
+        ],
+    }
+    for vehicle in scene["vehicles"]:
+        vehicle["description"] = "Scripted vehicle movement. Not a camera detection."
+    scene["incidents"][0].update(
+        name="Simulated blocked access", status="Not raised", active=False,
+        description="A local rule will flag a simulated van that stops in the protected zone.",
+    )
+    return scene
+
+
+def simulation_scenarios() -> list[dict[str, str]]:
+    """List the prepared SUMO replays available to the scenario selector."""
+    return [{"id": key, "name": name} for key, name in _SUMO_SCENARIOS.items()]
+
+
+def sumo_scene(scenario_id: str) -> dict:
+    """Read a whitelisted replay without accepting an arbitrary file path."""
+    if scenario_id not in _SUMO_SCENARIOS:
+        raise ValueError("Unknown SUMO scenario.")
+    scene = json.loads((_SUMO_REPLAYS / f"{scenario_id}.json").read_text(encoding="utf-8"))
+    if not isinstance(scene, dict) or scene.get("origin") != "simulation":
+        raise ValueError("Invalid SUMO scene.")
+    simulation = scene.get("simulation")
+    if not isinstance(simulation, dict):
+        raise ValueError("Missing simulation metadata.")
+    duration = simulation.get("duration_seconds")
+    if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(duration) or duration <= 0:
+        raise ValueError("Invalid simulation duration.")
+    chapters = simulation.get("chapters")
+    if not isinstance(chapters, list):
+        raise ValueError("Missing simulation chapters.")
+    for chapter in chapters:
+        if not isinstance(chapter, dict):
+            raise ValueError("Invalid simulation chapter.")
+        time = chapter.get("time")
+        if isinstance(time, bool) or not isinstance(time, (int, float)) or not math.isfinite(time) or not 0 <= time <= duration:
+            raise ValueError("Invalid simulation chapter time.")
+        if not isinstance(chapter.get("label"), str) or not chapter["label"].strip():
+            raise ValueError("Invalid simulation chapter label.")
+    return scene

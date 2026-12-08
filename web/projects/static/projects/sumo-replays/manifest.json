@@ -1,0 +1,87 @@
+{
+  "engine": "Eclipse SUMO sumo 1.29.0",
+  "seed": 42,
+  "step_seconds": 0.2,
+  "scenarios": [
+    {
+      "id": "normal-traffic",
+      "frames": {
+        "van-01": 59,
+        "car-01": 54,
+        "car-02": 54
+      },
+      "completed_trips": 3,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "9f7c78cf0abfa1fbead5d750b82c782643f2a196e1ce16d45c997356557e53eb"
+    },
+    {
+      "id": "blocked-access",
+      "frames": {
+        "van-01": 168,
+        "car-01": 54,
+        "car-02": 54
+      },
+      "completed_trips": 3,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "bc9a9e53103e78e508f6f6913e1f6a22e239306a2bb7600c95078b04f782789e"
+    },
+    {
+      "id": "permitted-stop",
+      "frames": {
+        "van-01": 168,
+        "car-01": 54,
+        "car-02": 54
+      },
+      "completed_trips": 3,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "784e68ce4ccf14cecfc6388805f5c8c49110f66bac609ab51e4e47c86c07de98"
+    },
+    {
+      "id": "approaching-conflict",
+      "frames": {
+        "van-01": 73,
+        "car-01": 54,
+        "car-02": 54
+      },
+      "completed_trips": 3,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "cfe56cd13ae8b3e44b5c5a1df8e9198ade654125477d2c11b3ec9a1197dfe505"
+    },
+    {
+      "id": "car-breakdown",
+      "frames": {
+        "breakdown-car": 300,
+        "traffic-01": 54,
+        "traffic-02": 54,
+        "traffic-03": 54,
+        "traffic-04": 54,
+        "access-01": 260,
+        "traffic-05": 54,
+        "traffic-06": 54,
+        "traffic-07": 54,
+        "access-02": 220,
+        "traffic-08": 54,
+        "traffic-09": 54,
+        "traffic-10": 54,
+        "traffic-11": 54,
+        "traffic-12": 54,
+        "traffic-13": 54,
+        "traffic-14": 54,
+        "traffic-15": 54,
+        "traffic-16": 54,
+        "traffic-17": 54,
+        "traffic-18": 54,
+        "traffic-19": 54,
+        "traffic-20": 54
+      },
+      "completed_trips": 20,
+      "active_at_end": 3,
+      "collisions": 0,
+      "source_sha256": "b173420329c54d35e0f3316b6ab2c9572f05d88849be8252da6a447d43a98cf5"
+    }
+  ]
+}

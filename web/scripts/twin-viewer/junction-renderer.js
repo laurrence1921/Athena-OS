@@ -39,16 +39,21 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
   const sceneWidth = Math.max(12, maxX - minX);
   const sceneDepth = Math.max(12, maxZ - minZ);
   const center = new THREE.Vector3((minX + maxX) / 2, 0, (minZ + maxZ) / 2);
-  const target = center.clone();
+  const initialTarget = new THREE.Vector3(finite(data.view?.target?.x, center.x), 0, finite(data.view?.target?.z, center.z));
+  const target = initialTarget.clone();
   const materials = new Set();
   const textures = new Set();
   const themedMaterials = [];
   const labels = [];
   const selectable = new Map();
+  const vehicleObjects = new Map();
+  const incidentMarkers = new Map();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+  const initialZoom = THREE.MathUtils.clamp(positive(data.view?.zoom, 1), 0.6, 3);
+  camera.zoom = initialZoom;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -62,6 +67,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
 
   let disposed = false;
   let selectedId = null;
+  let currentIncidents = data.incidents || [];
   let selectionOutline = null;
   let width = 1;
   let height = 1;
@@ -98,6 +104,11 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
   const zoneMaterial = material('warning', { transparent: true, opacity: 0.12, depthWrite: false });
   const zoneLineMaterial = lineMaterial('warning');
   const edgeLineMaterial = lineMaterial('edge');
+  const predictionMaterial = new THREE.LineDashedMaterial({ color: token('warning'), dashSize: 1, gapSize: 0.65 });
+  materials.add(predictionMaterial);
+  themedMaterials.push({ material: predictionMaterial, role: 'warning' });
+  const predictions = new THREE.Group();
+  content.add(predictions);
 
   function box(parent, x, y, z, sx, sy, sz, surface) {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), surface);
@@ -267,6 +278,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     group.rotation.y = finite(vehicle.heading);
     content.add(group);
     register(vehicle, group);
+    vehicleObjects.set(vehicle.id, group);
   }
 
   for (const source of layout.cameras || []) {
@@ -309,6 +321,8 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     group.add(marker);
     content.add(group);
     register(incident, group);
+    group.visible = incident.active !== false;
+    incidentMarkers.set(incident.id, group);
     labels.push({ source, context, texture, badge: true });
   }
 
@@ -359,9 +373,9 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
   function refreshSelection() {
     clearOutline();
     let object = selectable.get(selectedId);
-    const incident = (data.incidents || []).find(item => item.id === selectedId);
+    const incident = currentIncidents.find(item => item.id === selectedId);
     if (incident) object = selectable.get(incident.vehicle_id) || selectable.get(incident.zone_id);
-    if (object) {
+    if (object?.visible) {
       const selectedBounds = new THREE.Box3().setFromObject(object).expandByScalar(0.45);
       selectionOutline = new THREE.Box3Helper(selectedBounds, token('selection'));
       selectionOutline.material.depthTest = false;
@@ -376,6 +390,39 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     refreshSelection();
   }
 
+  function update(snapshot) {
+    if (disposed) return;
+    currentIncidents = snapshot.incidents || [];
+    for (const object of vehicleObjects.values()) object.visible = false;
+    for (const vehicle of snapshot.vehicles || []) {
+      const object = selectable.get(vehicle.id);
+      if (!object) continue;
+      object.position.set(vehicle.x, 0.07, vehicle.z);
+      object.rotation.y = vehicle.heading;
+      object.visible = vehicle.x >= minX && vehicle.x <= maxX && vehicle.z >= minZ && vehicle.z <= maxZ;
+    }
+    for (const incident of snapshot.incidents || []) {
+      const marker = incidentMarkers.get(incident.id);
+      const subject = selectable.get(incident.vehicle_id) || selectable.get(incident.zone_id);
+      if (!marker || !subject) continue;
+      const bounds = new THREE.Box3().setFromObject(subject);
+      const anchor = bounds.getCenter(new THREE.Vector3());
+      marker.position.set(anchor.x, bounds.max.y + 1.5, anchor.z);
+      marker.visible = incident.active !== false && subject.visible;
+    }
+    for (const child of [...predictions.children]) {
+      child.geometry.dispose();
+      predictions.remove(child);
+    }
+    for (const path of snapshot.projected_paths || []) {
+      const geometry = new THREE.BufferGeometry().setFromPoints(path.points.map(point => new THREE.Vector3(...point)));
+      const object = new THREE.Line(geometry, predictionMaterial);
+      object.computeLineDistances();
+      predictions.add(object);
+    }
+    refreshSelection();
+  }
+
   function hitAt(event) {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return null;
@@ -384,10 +431,13 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     raycaster.setFromCamera(pointer, camera);
     for (const hit of raycaster.intersectObjects(content.children, true)) {
       let object = hit.object;
+      let selected = null, visible = true;
       while (object && object !== content) {
-        if (object.userData.selectableId) return object.userData.selectableId;
+        if (!object.visible) { visible = false; break; }
+        if (!selected && object.userData.selectableId) selected = object.userData.selectableId;
         object = object.parent;
       }
+      if (visible && selected) return selected;
     }
     return null;
   }
@@ -446,6 +496,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
 
   return {
     select,
+    update,
     zoom(factor) {
       if (disposed || !Number.isFinite(factor) || factor <= 0) return;
       camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, 0.6, 3);
@@ -460,8 +511,8 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     },
     reset() {
       if (disposed) return;
-      target.copy(center);
-      camera.zoom = 1;
+      target.copy(initialTarget);
+      camera.zoom = initialZoom;
       camera.updateProjectionMatrix();
       render();
     },

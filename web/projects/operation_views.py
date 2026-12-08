@@ -211,7 +211,7 @@ def _version_snapshot(row):
             "state": "pinned_version" if pins["geometry"] else "draft_configuration",
         },
         "recipe": {
-            "key": "people_counting",
+            "key": pins["recipe"]["recipe_key"] if pins["recipe"] else "people_counting",
             "state": "pinned_version" if pins["recipe"] else "specification_only",
             "version": None if pins["recipe"] is None else pins["recipe"]["version"],
         },
@@ -564,7 +564,10 @@ def _validate_pins(payload, operation, line, bays=None):
             )
             if geometry is None:
                 raise ValueError("Choose a geometry version that belongs to this draft's operation.")
-            if line is None or geometry.geometry.get("line") != line:
+            if "access_zones" in geometry.geometry:
+                if line is not None:
+                    raise ValueError("Clear the counting line before pinning protected access zones.")
+            elif line is None or geometry.geometry.get("line") != line:
                 raise ValueError("Save the matching counting line before pinning this geometry version.")
             if (geometry.geometry.get("bays") or []) != (bays or []):
                 raise ValueError("Save the matching bays before pinning this geometry version.")
@@ -866,14 +869,22 @@ def operation_geometry_versions(request: HttpRequest, operation_id):
             raise ValueError("Provide a source-view version and geometry, or an explicit remap.")
         source_view_id = _scope_uuid(payload, "source_view_version_id")
         geometry_payload = payload["geometry"]
-        if not isinstance(geometry_payload, dict) or "line" not in geometry_payload:
-            raise ValueError("Provide the counting-line geometry and its bays.")
-        if geometry_payload.keys() - {"line", "bays"}:
-            raise ValueError("Provide the supported counting-line geometry and bays only.")
-        geometry = {
-            "line": _operation_line(geometry_payload["line"]),
-            "bays": operation_bays(geometry_payload.get("bays") or []),
-        }
+        if isinstance(geometry_payload, dict) and "access_zones" in geometry_payload:
+            # Protected access zones (Junction Zero phase 01): no counting line is needed.
+            from .operations.access_rules import validate_zones
+
+            if geometry_payload.keys() != {"access_zones"}:
+                raise ValueError("Provide the protected access zones only.")
+            geometry = {"access_zones": validate_zones(geometry_payload["access_zones"])}
+        else:
+            if not isinstance(geometry_payload, dict) or "line" not in geometry_payload:
+                raise ValueError("Provide the counting-line geometry and its bays, or protected access zones.")
+            if geometry_payload.keys() - {"line", "bays"}:
+                raise ValueError("Provide the supported counting-line geometry and bays only.")
+            geometry = {
+                "line": _operation_line(geometry_payload["line"]),
+                "bays": operation_bays(geometry_payload.get("bays") or []),
+            }
     except ValueError as error:
         return _error(str(error))
     source_view = get_object_or_404(
@@ -927,6 +938,8 @@ def _remap_geometry(request, operation, versions, remap_payload):
         old_view = old_geometry.source_view_version
         if new_view.id == old_view.id:
             raise ValueError("The two view versions are the same; there is nothing to remap.")
+        if "line" not in (old_geometry.geometry or {}):
+            raise ValueError("Protected access zones cannot be remapped yet. Draw them again on the new view.")
         reason = remap_change_reason(old_view.configuration, new_view.configuration)
         if reason is not None:
             return _error(reason, 409)
@@ -984,7 +997,12 @@ def operation_recipe_versions(request: HttpRequest, operation_id):
             raise ValueError("Provide only a recipe key and configuration.")
         if payload["recipe_key"] not in RecipeVersion.SUPPORTED_KEYS:
             raise ValueError("Choose a supported recipe key.")
-        configuration = _recipe_configuration(payload["configuration"])
+        if payload["recipe_key"] == "vehicle_access":
+            from .operations.access_rules import validate_configuration
+
+            configuration = validate_configuration(payload["configuration"])
+        else:
+            configuration = _recipe_configuration(payload["configuration"])
     except ValueError as error:
         return _error(str(error))
     with transaction.atomic():
@@ -1682,6 +1700,11 @@ def operation_release_bundles(request: HttpRequest, draft_id):
         )
     if snapshot["recording"] is None:
         return _error("Attach a recording before assembling a release bundle.", 409)
+    has_zones = bool((draft.geometry_version.geometry or {}).get("access_zones"))
+    if draft.recipe_version.recipe_key == "vehicle_access" and not has_zones:
+        return _error("The blocked-access recipe needs a geometry version with protected access zones.", 409)
+    if draft.recipe_version.recipe_key != "vehicle_access" and has_zones:
+        return _error("Protected access zones need the blocked-access recipe.", 409)
     bundle_snapshot = {
         "schema_version": 1,
         "kind": "operation_release_bundle",

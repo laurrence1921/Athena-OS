@@ -1,7 +1,9 @@
 # Junction Zero phase plans
 
 Phase 00 is **implemented with example data**.
-Phases 01–04 remain **planned**.
+Phase 01 is **complete on simulated footage**. Phases 02–04 remain **planned**.
+The current demonstration uses [scripted paths or SUMO replays](../simulation.md) instead of recorded footage.
+It does not complete the real-camera implementation phases.
 Each phase has its own folder.
 Work stays local on the current documentation branch until the user requests otherwise.
 The isometric default and Athena design apply to every phase.

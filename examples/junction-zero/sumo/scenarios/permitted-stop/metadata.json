@@ -1,0 +1,26 @@
+{
+  "id": "permitted-stop",
+  "title": "Permitted stop",
+  "description": "The same stop has an explicit demonstration permit. It occupies the zone, but does not raise a blocked-access alert.",
+  "permitted_vehicle_ids": [
+    "van-01"
+  ],
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 12,
+      "label": "Permitted stop"
+    },
+    {
+      "time": 18,
+      "label": "No blocked alert"
+    },
+    {
+      "time": 40,
+      "label": "Access clear"
+    }
+  ]
+}

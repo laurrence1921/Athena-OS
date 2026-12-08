@@ -1,0 +1,6 @@
+{
+  "name": "athena-simulated-footage",
+  "private": true,
+  "type": "module",
+  "description": "Simulated CCTV renders of the Junction Zero SUMO replays. Uses three and esbuild from ../twin-viewer/node_modules."
+}

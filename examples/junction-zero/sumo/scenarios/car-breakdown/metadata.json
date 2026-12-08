@@ -1,0 +1,50 @@
+{
+  "id": "car-breakdown",
+  "title": "Car breakdown with traffic",
+  "description": "A car breaks down in protected access and remains there for this replay. Twenty cars use the main road and two cars queue behind it. The rule detects the obstruction, not the mechanical cause. Recording a response does not remove the car.",
+  "incident_vehicle_id": "breakdown-car",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {
+    "breakdown-car": "Broken-down car",
+    "traffic-01": "Eastbound car 01",
+    "traffic-02": "Westbound car 02",
+    "traffic-03": "Eastbound car 03",
+    "traffic-04": "Westbound car 04",
+    "traffic-05": "Eastbound car 05",
+    "traffic-06": "Westbound car 06",
+    "traffic-07": "Eastbound car 07",
+    "traffic-08": "Westbound car 08",
+    "traffic-09": "Eastbound car 09",
+    "traffic-10": "Westbound car 10",
+    "traffic-11": "Eastbound car 11",
+    "traffic-12": "Westbound car 12",
+    "traffic-13": "Eastbound car 13",
+    "traffic-14": "Westbound car 14",
+    "traffic-15": "Eastbound car 15",
+    "traffic-16": "Westbound car 16",
+    "traffic-17": "Eastbound car 17",
+    "traffic-18": "Westbound car 18",
+    "traffic-19": "Eastbound car 19",
+    "traffic-20": "Westbound car 20",
+    "access-01": "Access queue car 1",
+    "access-02": "Access queue car 2"
+  },
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 12,
+      "label": "Breakdown alert"
+    },
+    {
+      "time": 22,
+      "label": "Traffic and queue"
+    },
+    {
+      "time": 58,
+      "label": "Still blocked"
+    }
+  ]
+}

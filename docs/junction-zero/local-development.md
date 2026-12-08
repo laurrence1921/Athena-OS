@@ -91,6 +91,10 @@ Check the [phase completion requirements](integration.md#build-sequence-and-acce
 
 Open [Junction Zero](http://127.0.0.1:8000/junction) after sign-in.
 The page uses example data and does not need a connected camera.
+Open [the simulation](http://127.0.0.1:8000/junction/simulation) for playback and local incident review.
+It also works without footage or model packages.
+Use the scenario selector to load a prepared SUMO replay.
+See [SUMO replay generation](simulation.md#generate-the-sumo-replays) for the isolated simulator setup and generation command.
 
 The junction and generic model viewers share the existing local Three.js build tools.
 From the Athena checkout, install the build packages:
@@ -132,3 +136,4 @@ The runner creates a temporary database and account.
 It stops its temporary server and removes the test data after the checks.
 Screenshots and the report remain in the selected artifacts folder.
 These checks verify the example interface, not vehicle detection or live camera operation.
+The browser runner also checks the simulation, local review actions, and common laptop window heights.

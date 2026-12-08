@@ -1,0 +1,8 @@
+<edges>
+  <edge id="west-in" from="west" to="junction" priority="3" numLanes="1" speed="7"/>
+  <edge id="west-out" from="junction" to="west" priority="3" numLanes="1" speed="7"/>
+  <edge id="east-in" from="east" to="junction" priority="3" numLanes="1" speed="7"/>
+  <edge id="east-out" from="junction" to="east" priority="3" numLanes="1" speed="7"/>
+  <edge id="hospital-in" from="hospital" to="junction" priority="1" numLanes="1" speed="5"/>
+  <edge id="hospital-out" from="junction" to="hospital" priority="1" numLanes="1" speed="5"/>
+</edges>

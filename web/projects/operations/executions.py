@@ -904,10 +904,17 @@ def run_execution(
             # reference frames (or under the explicit policy pin), with compatibility
             # re-validated at run time.
             binding = _pinned_binding(execution)
+            if binding is None and _recipe_key(snapshot) == ACCESS_RECIPE_KEY:
+                # Blocked access is a detector result: without a bound model nothing can be claimed.
+                raise ValueError(
+                    "The blocked-access recipe needs a bound vehicle model, and this release bundle pins none. "
+                    "Bind an approved vehicle model and rebuild the release bundle."
+                )
             policy_cfg = _frame_policy_config(execution)
             detector = None
             tracks = None
             parking_report = None
+            access_outcome = None
             policy_plan = None
             predicted_source = "reference_placeholder"
             final_comparison = comparison
@@ -1039,6 +1046,14 @@ def run_execution(
                         reference, predicted_crossings, tolerance=tolerance
                     )
                     predicted_source = "detector_crossing_episodes"
+                # Junction Zero phase 01: blocked-access candidates from tracks over the
+                # pinned protected zones. Candidates become incident records for review;
+                # the rule never confirms or clears anything by itself.
+                if recipe_key == ACCESS_RECIPE_KEY:
+                    _require_live_lease(execution, owner_key, lease_seconds, heartbeat)
+                    access_outcome = _run_access_rule(
+                        execution, owner_key, lease_seconds, heartbeat, report, is_sampled, policy_cfg
+                    )
                 pinned_bays = _pinned_bays(execution)
                 if pinned_bays:
                     parking_report = parking.evaluate_temporal_bay_states(
@@ -1082,6 +1097,9 @@ def run_execution(
                 result["tracks"] = tracks
             if parking_report is not None:
                 result["parking"] = parking_report
+            if access_outcome is not None:
+                result["access"] = access_outcome
+                result["kind"] = "recorded_detection"
             # SUCCEEDED only with the required ledger events already committed above.
             _finish_owned(execution, owner_key, status=OperationExecution.SUCCEEDED, result=result)
         except LeaseLost:
@@ -1162,12 +1180,119 @@ def _pinned_line(execution) -> dict | None:
             "The geometry version this bundle pinned no longer exists. Rebuild the release bundle "
             "with a current counting line."
         )
+    if isinstance(row.geometry, dict) and "access_zones" in row.geometry and "line" not in row.geometry:
+        return None  # protected access zones replace the counting line (vehicle_access)
     line = (row.geometry or {}).get("line") if isinstance(row.geometry, dict) else None
     if not isinstance(line, dict) or "start" not in line or "end" not in line:
         raise ValueError(
             "The pinned geometry does not carry a finite counting line. Freeze a line before running."
         )
     return line
+
+
+ACCESS_RECIPE_KEY = "vehicle_access"
+
+
+def _pinned_component(execution, name, model):
+    """The real component row the bundle pinned, re-checked against its pinned digest."""
+    import uuid as _uuid
+
+    pin = (execution.bundle.snapshot or {}).get("component_pins", {}).get(name) or {}
+    try:
+        row_id = _uuid.UUID(str(pin.get("id")))
+    except (ValueError, AttributeError, TypeError):
+        raise ValueError(f"The bundle's {name} pin is not valid. Rebuild the release bundle.") from None
+    row = model.objects.filter(id=row_id).first()
+    if row is None:
+        raise ValueError(f"The {name} version this bundle pinned no longer exists. Rebuild the release bundle.")
+    stored = getattr(row, "geometry_sha256", None) or getattr(row, "configuration_sha256", None)
+    if pin.get("sha256") and stored != pin["sha256"]:
+        raise ValueError(f"The pinned {name} version no longer matches its recorded digest.")
+    return row
+
+
+def _run_access_rule(execution, owner_key, lease_seconds, heartbeat, report, is_sampled, policy_cfg) -> dict:
+    """Track vehicles, evaluate the blocked-access rule, and record candidates for review."""
+    from ..models import GeometryVersion, RecipeVersion
+    from . import access_incidents, access_rules
+
+    recipe = _pinned_component(execution, "recipe", RecipeVersion)
+    geometry = _pinned_component(execution, "geometry", GeometryVersion)
+    configuration = access_rules.validate_configuration(recipe.configuration)
+    zones = access_rules.validate_zones((geometry.geometry or {}).get("access_zones"))
+    vehicle_frames = [
+        {
+            "frame_index": frame.frame_index,
+            "pts": frame.pts,
+            "session": frame.session,
+            "detections": [
+                dict(box)
+                for box in frame.detections
+                if box["label"] in access_rules.VEHICLE_LABELS and box["score"] >= configuration["min_score"]
+            ],
+        }
+        for frame in report.frames
+    ]
+    vehicle_tracks = tracking.track_detections(
+        vehicle_frames,
+        camera_key=f"recording:{execution.recording_id}",
+        max_gap_seconds=configuration["max_gap_seconds"],
+    )
+    recording = execution.recording
+    refs = {
+        "recording_id": str(recording.id),
+        "recording_sha256": execution.recording_sha256,
+        "source_id": str(recording.source_id),
+        "execution_id": str(execution.id),
+        "recipe_version_id": str(recipe.id),
+        "recipe_sha256": recipe.configuration_sha256,
+        "recipe_configuration": configuration,
+        "geometry_version_id": str(geometry.id),
+        "geometry_sha256": geometry.geometry_sha256,
+        "model_version_id": report.model_version_id,
+        "model_artifact_sha256": report.artifact_sha256,
+        "frame_policy": getattr(report, "frame_policy", policy_cfg["frame_processing_policy"]),
+    }
+    candidates = access_rules.evaluate(
+        frames=vehicle_frames,
+        tracks=vehicle_tracks.tracks,
+        zones=zones,
+        configuration=configuration,
+        execution_id=str(execution.id),
+        sampled_analysis=bool(is_sampled),
+        refs=refs,
+    )
+    # Incident records commit only while this worker still holds a live lease.
+    _require_live_lease(execution, owner_key, lease_seconds, heartbeat)
+    incidents = access_incidents.record_candidates(execution, candidates)
+    return {
+        "recipe_key": ACCESS_RECIPE_KEY,
+        "zones": [{"id": zone["id"], "name": zone["name"]} for zone in zones],
+        "configuration": configuration,
+        "vehicle_track_count": vehicle_tracks.track_count,
+        "analysed_frame_count": len(vehicle_frames),
+        "sampled_analysis": bool(is_sampled),
+        "candidate_count": len(candidates),
+        "insufficient_count": sum(1 for c in candidates if c["evidence_status"] == "insufficient"),
+        "candidates": [
+            {
+                "identity_sha256": c["identity_sha256"],
+                "zone_id": c["zone"]["id"],
+                "track_id": c["track_id"],
+                "evidence_status": c["evidence_status"],
+                "stopped_since_pts": c["stopped_since_pts"],
+                "candidate_pts": c["candidate_pts"],
+                "last_observed_in_zone_pts": c["last_observed_in_zone_pts"],
+                "observed_clear_from_pts": c["clearance"]["observed_clear_from_pts"],
+            }
+            for c in candidates
+        ],
+        "incident_ids": [str(getattr(row, "id", row)) for row in incidents],
+        "note": (
+            "Detector results on recorded footage. Candidates need operator review; the rule cannot tell an "
+            "authorized vehicle from any other, and lost visibility never clears a candidate."
+        ),
+    }
 
 
 def _pinned_bays(execution) -> list[dict]:
@@ -1546,11 +1671,18 @@ def recover_execution(
                 )
             _require_live_lease(execution, new_owner_key, lease_seconds, heartbeat)
             binding = _pinned_binding(execution)
+            if binding is None and _recipe_key(snapshot) == ACCESS_RECIPE_KEY:
+                # Blocked access is a detector result: without a bound model nothing can be claimed.
+                raise ValueError(
+                    "The blocked-access recipe needs a bound vehicle model, and this release bundle pins none. "
+                    "Bind an approved vehicle model and rebuild the release bundle."
+                )
             policy_cfg = _frame_policy_config(execution)
             detector = None
             tracks = None
             policy_plan = None
             parking_report = None
+            access_outcome = None
             reconnect_gaps: list[dict] = []
             predicted_source = "reference_placeholder"
 
@@ -1721,6 +1853,14 @@ def recover_execution(
                         reference, predicted_crossings, tolerance=tolerance
                     )
                     predicted_source = "detector_crossing_episodes"
+                # Junction Zero phase 01: blocked-access candidates from tracks over the
+                # pinned protected zones. Candidates become incident records for review;
+                # the rule never confirms or clears anything by itself.
+                if recipe_key == ACCESS_RECIPE_KEY:
+                    _require_live_lease(execution, new_owner_key, lease_seconds, heartbeat)
+                    access_outcome = _run_access_rule(
+                        execution, new_owner_key, lease_seconds, heartbeat, report, is_sampled, policy_cfg
+                    )
                 pinned_bays = _pinned_bays(execution)
                 if pinned_bays:
                     parking_report = parking.evaluate_temporal_bay_states(
@@ -1778,6 +1918,9 @@ def recover_execution(
                 result["tracks"] = tracks
             if parking_report is not None:
                 result["parking"] = parking_report
+            if access_outcome is not None:
+                result["access"] = access_outcome
+                result["kind"] = "recorded_detection"
             _finish_owned(execution, new_owner_key, status=OperationExecution.SUCCEEDED, result=result)
         except LeaseLost:
             logger.info("Operation execution %s recovery aborted: lease lost for %s", execution.pk, new_owner_key)

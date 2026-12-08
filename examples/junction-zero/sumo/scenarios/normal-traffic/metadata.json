@@ -1,0 +1,24 @@
+{
+  "id": "normal-traffic",
+  "title": "Normal traffic",
+  "description": "Vehicles pass through the junction without a long stop in protected access.",
+  "permitted_vehicle_ids": [],
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 5,
+      "label": "Hospital approach"
+    },
+    {
+      "time": 16,
+      "label": "Main road"
+    },
+    {
+      "time": 35,
+      "label": "End of traffic"
+    }
+  ]
+}

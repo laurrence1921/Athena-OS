@@ -1,0 +1,30 @@
+<routes>
+  <vType id="van" vClass="delivery" length="5" width="2.3" height="2.6" accel="2" decel="4.5" sigma="0" speedFactor="1" speedDev="0"/>
+  <vType id="car" vClass="passenger" length="4.4" width="2" height="1.5" accel="2.6" decel="4.5" sigma="0" speedFactor="1" speedDev="0"/>
+  <route id="hospital-west" edges="hospital-in west-out"/>
+  <route id="west-east" edges="west-in east-out"/>
+  <route id="east-west" edges="east-in west-out"/>
+  <vehicle id="breakdown-car" type="car" route="hospital-west" depart="0" departSpeed="max"><stop lane="hospital-in_0" endPos="20" duration="120" parking="false"/></vehicle>
+  <vehicle id="traffic-01" type="car" route="west-east" depart="0.0" departSpeed="max"/>
+  <vehicle id="traffic-02" type="car" route="east-west" depart="2.4" departSpeed="max"/>
+  <vehicle id="traffic-03" type="car" route="west-east" depart="4.8" departSpeed="max"/>
+  <vehicle id="traffic-04" type="car" route="east-west" depart="7.2" departSpeed="max"/>
+  <vehicle id="access-01" type="car" route="hospital-west" depart="8" departSpeed="max"/>
+  <vehicle id="traffic-05" type="car" route="west-east" depart="9.6" departSpeed="max"/>
+  <vehicle id="traffic-06" type="car" route="east-west" depart="12.0" departSpeed="max"/>
+  <vehicle id="traffic-07" type="car" route="west-east" depart="14.4" departSpeed="max"/>
+  <vehicle id="access-02" type="car" route="hospital-west" depart="16" departSpeed="max"/>
+  <vehicle id="traffic-08" type="car" route="east-west" depart="16.8" departSpeed="max"/>
+  <vehicle id="traffic-09" type="car" route="west-east" depart="19.2" departSpeed="max"/>
+  <vehicle id="traffic-10" type="car" route="east-west" depart="21.6" departSpeed="max"/>
+  <vehicle id="traffic-11" type="car" route="west-east" depart="24.0" departSpeed="max"/>
+  <vehicle id="traffic-12" type="car" route="east-west" depart="26.4" departSpeed="max"/>
+  <vehicle id="traffic-13" type="car" route="west-east" depart="28.8" departSpeed="max"/>
+  <vehicle id="traffic-14" type="car" route="east-west" depart="31.2" departSpeed="max"/>
+  <vehicle id="traffic-15" type="car" route="west-east" depart="33.6" departSpeed="max"/>
+  <vehicle id="traffic-16" type="car" route="east-west" depart="36.0" departSpeed="max"/>
+  <vehicle id="traffic-17" type="car" route="west-east" depart="38.4" departSpeed="max"/>
+  <vehicle id="traffic-18" type="car" route="east-west" depart="40.8" departSpeed="max"/>
+  <vehicle id="traffic-19" type="car" route="west-east" depart="43.2" departSpeed="max"/>
+  <vehicle id="traffic-20" type="car" route="east-west" depart="45.6" departSpeed="max"/>
+</routes>

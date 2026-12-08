@@ -3,6 +3,9 @@
 This diagram shows the complete proposed system.
 Phase 00 implements the isometric display with example data.
 The processing and incident functions in phases 01–04 remain planned.
+An additional [simulation mode](simulation.md) demonstrates movement, rules, and local review inside the existing viewer.
+Its positions come from scripted paths or prepared SUMO trajectories.
+They do not come from the camera pipeline in this diagram.
 The local console runs, but vehicle detection has not been demonstrated in this workspace.
 
 ## Complete system

@@ -1,0 +1,98 @@
+/* Junction Zero incident review. Extends Athena's shell and semantic tokens only. */
+.aci { min-width: 0; }
+.aci-pagehead { margin-bottom: 22px; }
+.aci-note { margin-bottom: 22px; }
+.aci-note > .ico, .aci .a-note > .ico { flex: none; margin-top: 2px; }
+.aci-grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); align-items: start; gap: 20px; }
+.aci-list-card, .aci-detail { min-width: 0; overflow: hidden; }
+.aci-list-head { flex-wrap: wrap; }
+.aci-list-head .a-h2, .aci-detail-head .a-h2 { font-size: 19px; }
+.aci-count { color: var(--c-text-3); font: 500 14px/1 var(--font-body); }
+.aci-select { min-height: 40px; padding: 7px 12px; font-size: 14px; width: auto; }
+.aci-list-status { padding: 10px 18px 0; }
+.aci-list-status:empty { display: none; }
+.aci-list { display: grid; gap: 0; margin: 0; padding: 8px; list-style: none; max-height: min(70vh, 760px); overflow-y: auto; }
+.aci-item { display: grid; gap: 5px; width: 100%; padding: 12px 12px; border: 1px solid transparent; border-radius: var(--r-md); background: transparent; color: var(--c-text); font: inherit; text-align: left; cursor: pointer; }
+.aci-list li + li .aci-item { border-top-color: var(--c-line); border-top-left-radius: 0; border-top-right-radius: 0; }
+.aci-item:hover { background: var(--c-surface-2); }
+.aci-item[aria-pressed="true"] { border-color: var(--c-accent-line); background: var(--c-accent-soft); box-shadow: inset 3px 0 0 var(--c-accent); }
+.aci-item-top { display: flex; flex-wrap: wrap; gap: 6px; }
+.aci-item-title { font-size: 15px; overflow-wrap: anywhere; }
+.aci-item-meta { color: var(--c-text-2); font-size: 13px; }
+.aci-item-file { color: var(--c-text-3); font: 500 11.5px/1.4 var(--font-mono); overflow-wrap: anywhere; }
+.aci-empty { display: grid; justify-items: center; gap: 10px; padding: 32px 22px 36px; text-align: center; color: var(--c-text-2); }
+.aci-empty > .ico { color: var(--c-text-3); }
+.aci-empty .a-help { max-width: 34ch; }
+
+.aci-detail-head { align-items: flex-start; flex-wrap: wrap; }
+.aci-detail-title { display: grid; gap: 6px; min-width: 0; }
+.aci-detail-title .a-help { font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.aci-detail-title .a-h2:focus-visible { outline-offset: 4px; }
+.aci-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.aci-detail-body { display: grid; gap: 22px; container-type: inline-size; }
+.aci-detail-empty { padding: 28px 22px 32px; }
+.aci-detail-empty[hidden] { display: none; }
+
+.aci-replay { display: grid; gap: 10px; min-width: 0; }
+.aci-replay[hidden] { display: none; }
+.aci .replay-surface { max-width: 100%; display: grid; gap: 10px; }
+.aci .replay-stage { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--r-md); overflow: hidden; background: var(--c-stage); }
+.aci .replay-video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.aci .replay-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; object-fit: contain; }
+.aci .replay-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.aci .replay-scrub { flex: 1 1 200px; min-width: 0; accent-color: var(--c-accent); }
+.aci .replay-clock { margin: 0; font: 500 13px/1 var(--font-mono); color: var(--c-text-2); }
+.aci .replay-toggles { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; color: var(--c-text-2); }
+.aci .replay-toggles[hidden] { display: none; }
+.aci .replay-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.aci-jumps { display: flex; flex-wrap: wrap; gap: 8px; }
+.aci-jumps .a-btn:disabled, .aci-review .a-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+.aci-reasons { margin: 6px 0 0; padding-left: 20px; }
+.aci-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 4px; }
+.aci-facts > section { display: grid; gap: 6px; align-content: start; min-width: 0; }
+/* The detail card can be narrow beside the list even on a wide window: size by the card, not the viewport. */
+@container (max-width: 560px) {
+  .aci-facts { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 300px) {
+  .aci-dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+.aci-dl { display: grid; margin: 6px 0 0; border-top: 1px solid var(--c-line); }
+.aci-dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--c-line); }
+.aci-dl dt { color: var(--c-text-3); font-size: 14px; }
+.aci-dl dd { margin: 0; font: 500 13px/1.45 var(--font-mono); color: var(--c-text); overflow-wrap: break-word; }
+.aci-dl dd.aci-muted { color: var(--c-warn); font-family: var(--font-body); font-weight: 650; font-size: 14px; }
+.aci-dl--mono dd { font-size: 12px; }
+
+.aci-review { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--c-line); border-radius: var(--r-lg); background: var(--c-surface-2); }
+.aci-review-fields { display: grid; gap: 16px; }
+.aci-review-fields[hidden], .aci-review [hidden] { display: none; }
+.aci-time-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.aci-time-input { width: 12ch; flex: 0 0 auto; font-family: var(--font-mono); }
+.aci-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.aci-actions:not(:has(> :not([hidden]))) { display: none; }
+.aci-dismiss { padding-top: 14px; border-top: 1px solid var(--c-line); }
+.aci-reason { min-height: 80px; }
+.aci-review .a-btn[aria-busy="true"] { opacity: .7; cursor: progress; }
+#aci-done:empty { display: none; }
+
+.aci-history { display: grid; gap: 0; margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--c-line); }
+.aci-history-item { padding: 10px 0 10px 14px; border-bottom: 1px solid var(--c-line); border-left: 3px solid var(--c-accent-line); font-size: 14px; line-height: 1.5; }
+.aci-history-item--detector { border-left-style: dashed; border-left-color: var(--c-line-strong); }
+.aci-history-meta { color: var(--c-text-3); font-size: 13px; }
+.aci-history-reason { color: var(--c-text-2); font-style: italic; }
+
+.aci-refs { border-top: 1px solid var(--c-line); padding-top: 12px; }
+.aci-refs summary { cursor: pointer; font-weight: 650; min-height: 32px; display: flex; align-items: center; }
+
+@media (max-width: 1000px) {
+  .aci-grid { grid-template-columns: minmax(0, 1fr); }
+  .aci-list { max-height: 360px; }
+}
+@media (max-width: 640px) {
+  .aci-facts { grid-template-columns: minmax(0, 1fr); }
+  .aci-dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .aci-review { padding: 14px; }
+  .aci-actions .a-btn, .aci-dismiss .a-btn { width: 100%; }
+}

@@ -76,6 +76,9 @@ DETECTION_TASKS = (None, "vision-detection")
 #: compatible detector to cover. A recipe that is not in this table has no
 #: adapter contract yet and is refused rather than guessed.
 RECIPE_EXPECTED_LABELS = {"people_counting": ("person",)}
+#: Recipes satisfied by a model that finds at least one of these labels. The
+#: blocked-access recipe needs vehicles, but any one vehicle class is enough.
+RECIPE_ANY_LABELS = {"vehicle_access": ("car", "van", "truck", "bus", "motorcycle", "vehicle")}
 
 
 class InferenceAdapterError(ValueError):
@@ -175,7 +178,10 @@ def validate_compatibility(model_version, recipe_key: str) -> dict:
         "expected_labels": list(RECIPE_EXPECTED_LABELS.get(recipe_key, ())),
         "model_labels": list(model_version.label_names or []),
     }
-    if recipe_key not in RECIPE_EXPECTED_LABELS:
+    if recipe_key in RECIPE_ANY_LABELS:
+        covered = [label for label in RECIPE_ANY_LABELS[recipe_key] if label in checks["model_labels"]]
+        checks["expected_labels"] = covered
+    if recipe_key not in RECIPE_EXPECTED_LABELS and recipe_key not in RECIPE_ANY_LABELS:
         checks.update(
             compatible=False,
             reason=(
@@ -201,6 +207,16 @@ def validate_compatibility(model_version, recipe_key: str) -> dict:
                 "run. Bind the currently approved model version and start a new run."
             ),
         )
+        return checks
+    if recipe_key in RECIPE_ANY_LABELS:
+        if not checks["expected_labels"]:
+            checks.update(
+                compatible=False,
+                reason=(
+                    f"The bound model was not taught to find any vehicle ({', '.join(RECIPE_ANY_LABELS[recipe_key])}), "
+                    f"which the '{recipe_key}' recipe needs. Bind a vehicle detection model."
+                ),
+            )
         return checks
     missing = [label for label in RECIPE_EXPECTED_LABELS[recipe_key] if label not in checks["model_labels"]]
     if missing:

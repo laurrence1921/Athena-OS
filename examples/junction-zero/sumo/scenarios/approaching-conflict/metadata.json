@@ -1,0 +1,24 @@
+{
+  "id": "approaching-conflict",
+  "title": "Approaching conflict",
+  "description": "A van and a car approach crossing paths. The projection rule can warn before SUMO yields. This does not force a collision.",
+  "permitted_vehicle_ids": [],
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 3,
+      "label": "Approach"
+    },
+    {
+      "time": 5,
+      "label": "Projection check"
+    },
+    {
+      "time": 20,
+      "label": "After yielding"
+    }
+  ]
+}

@@ -1088,7 +1088,7 @@ class GeometryVersion(_FrozenModel):
 class RecipeVersion(_FrozenModel):
     """Immutable versioned declaration of one recipe's executable rule parameters."""
 
-    SUPPORTED_KEYS = ("people_counting",)
+    SUPPORTED_KEYS = ("people_counting", "vehicle_access")
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     operation = models.ForeignKey(Operation, on_delete=models.PROTECT, related_name="recipe_versions")
@@ -1813,3 +1813,134 @@ class DetectorSpecificationRevision(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Confirmed detector specification revisions cannot be deleted individually.")
+
+
+# --- Junction Zero phase 01: blocked-access incidents and operator review ----------------
+
+
+class AccessIncident(_GuardedModel):
+    """One blocked-access candidate a detector run produced, and its current review state.
+
+    The detector facts (which execution, recording, zone, track and source times, plus the
+    full candidate as ``evidence`` with its digest) are written once by
+    :func:`projects.operations.access_incidents.record_candidates` and never change. Only
+    ``state`` and ``revision`` move, and only through the review service, which locks the
+    row and checks ``revision`` so two people cannot both decide the same incident. Every
+    decision is written to the append-only :class:`AccessIncidentAction` history.
+
+    Identity is scoped to one execution: the same stop seen by two executions of the same
+    recording is two incidents (merging across executions is later work).
+    """
+
+    KIND_BLOCKED_ACCESS = "blocked_access"
+    KIND_CHOICES = [(KIND_BLOCKED_ACCESS, "Blocked access")]
+    SUFFICIENT, INSUFFICIENT = "sufficient", "insufficient"
+    EVIDENCE_CHOICES = [(SUFFICIENT, "Sufficient"), (INSUFFICIENT, "Insufficient")]
+    NEEDS_REVIEW, CONFIRMED, DISMISSED, CLOSED = "needs_review", "confirmed", "dismissed", "closed"
+    STATE_CHOICES = [
+        (NEEDS_REVIEW, "Needs review"),
+        (CONFIRMED, "Confirmed"),
+        (DISMISSED, "Dismissed"),
+        (CLOSED, "Closed"),
+    ]
+
+    IMMUTABLE_FIELDS = (
+        "operation",
+        "execution",
+        "recording",
+        "identity_sha256",
+        "kind",
+        "evidence_status",
+        "zone_id",
+        "zone_name",
+        "track_id",
+        "label",
+        "first_seen_pts",
+        "stopped_since_pts",
+        "candidate_pts",
+        "last_observed_pts",
+        "evidence",
+        "evidence_sha256",
+        "created_at",
+    )
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    operation = models.ForeignKey(Operation, on_delete=models.PROTECT, related_name="access_incidents")
+    execution = models.ForeignKey(OperationExecution, on_delete=models.PROTECT, related_name="access_incidents")
+    recording = models.ForeignKey(
+        OperationSourceRecording, on_delete=models.PROTECT, related_name="access_incidents"
+    )
+    identity_sha256 = models.CharField(max_length=64)
+    kind = models.CharField(max_length=32, choices=KIND_CHOICES)
+    evidence_status = models.CharField(max_length=16, choices=EVIDENCE_CHOICES)
+    zone_id = models.CharField(max_length=120)
+    zone_name = models.CharField(max_length=200)
+    track_id = models.CharField(max_length=120)
+    label = models.CharField(max_length=120)
+    # Recording source time in seconds (never wall-clock time).
+    first_seen_pts = models.FloatField()
+    stopped_since_pts = models.FloatField()
+    candidate_pts = models.FloatField()
+    last_observed_pts = models.FloatField()
+    # The full validated candidate exactly as the detector run produced it, and its canonical digest.
+    evidence = models.JSONField()
+    evidence_sha256 = models.CharField(max_length=64)
+    state = models.CharField(max_length=16, choices=STATE_CHOICES, default=NEEDS_REVIEW)
+    revision = models.PositiveIntegerField(default=1)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at", "candidate_pts", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("execution", "identity_sha256"), name="accessincident_unique_identity"),
+            models.CheckConstraint(
+                condition=Q(state__in=("needs_review", "confirmed", "dismissed", "closed")),
+                name="accessincident_known_state",
+            ),
+        )
+        indexes = (models.Index(fields=("operation", "state")),)
+
+    def __str__(self) -> str:
+        return f"{self.kind}:{self.state}:{self.identity_sha256[:12]}"
+
+
+class AccessIncidentAction(_AppendOnlyModel):
+    """One append-only entry in an incident's history: the detector recording it, or a person deciding.
+
+    ``acted_at`` is server time of the decision; ``source_pts`` is the recording source time the
+    person said they reviewed (null when not given). The two clocks are never mixed.
+    ``actor`` is null only for the ``recorded`` entry written by the detector run.
+    """
+
+    RECORDED, CONFIRM, DISMISS, CONFIRM_CLEARANCE = "recorded", "confirm", "dismiss", "confirm_clearance"
+    ACTION_CHOICES = [
+        (RECORDED, "Recorded by detector run"),
+        (CONFIRM, "Confirmed"),
+        (DISMISS, "Dismissed"),
+        (CONFIRM_CLEARANCE, "Clearance confirmed"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    incident = models.ForeignKey(AccessIncident, on_delete=models.PROTECT, related_name="actions")
+    action = models.CharField(max_length=32, choices=ACTION_CHOICES)
+    from_state = models.CharField(max_length=16, blank=True, default="")
+    to_state = models.CharField(max_length=16)
+    # The incident revision this entry produced.
+    revision = models.PositiveIntegerField()
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    acted_at = models.DateTimeField(default=timezone.now)
+    source_pts = models.FloatField(null=True, blank=True)
+    reason = models.TextField(blank=True, default="")
+    payload = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ("incident", "revision", "acted_at", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("incident", "revision"), name="accessincidentaction_unique_revision"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.incident_id}:{self.revision}:{self.action}"

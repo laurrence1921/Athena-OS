@@ -70,5 +70,7 @@ Display frame rate and camera angle cannot change incident results.
 
 ## Outside this phase
 
-SUMO, simulations of alternative responses, autonomous traffic control, and validated live 5G performance remain outside the prototype.
+Simulations of alternative responses, autonomous traffic control, and validated live 5G performance remain outside this phase.
+A separate demonstration now supplies SUMO replays.
+Those replays do not complete the recorded-camera conflict phase.
 Continuous RTSP execution needs a separate implementation and validation phase.

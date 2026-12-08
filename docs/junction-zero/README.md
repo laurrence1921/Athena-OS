@@ -1,7 +1,8 @@
 # Junction Zero with Athena-OS
 
 Junction Zero is a hackathon prototype for **Safer Urban Mobility and Incident Detection**.
-It uses recorded camera footage of a hospital access junction.
+The current demonstration uses scripted paths and SUMO traffic replays.
+The planned camera workflow will use recorded footage of a hospital access junction.
 The first function detects vehicles that block protected access.
 A later function estimates possible conflicts between vehicle paths.
 An operator reviews the evidence, records a response, and confirms clearance.
@@ -16,6 +17,7 @@ The complete Junction Zero system is not available yet.
 - [Integration plan](integration.md): existing components and required changes.
 - [Phase plans](implementation/README.md): tasks, required inputs, and completion checks for each phase.
 - [Architecture diagram](architecture.md): system components and data flow.
+- [Simulation and SUMO replays](simulation.md): scenarios, generation, rules, playback, and local review.
 - [Local development](local-development.md): installation and startup with uv.
 - [Writing guide and terms](writing-guide.md): language rules and technical terms for these documents.
 
@@ -25,6 +27,7 @@ The source review used Athena-OS **1.13.0** on 8 December 2026.
 The base commit is `1f537917edb96501c027a0c4e0f9543dad23de13`.
 The planning chat is **Junction Zero — Hackathon Planning**.
 Phase 00 now provides the isometric display with example data.
+The current demonstration supports a scripted simulation and five generated SUMO replays.
 Phases 01–04 still describe proposed functions.
 The display does not prove detection accuracy.
 
@@ -47,7 +50,9 @@ The default junction view uses **isometric orthographic projection**.
 All screens use the existing Athena design.
 This includes the page layout, navigation, controls, fonts, colors, and light and dark themes.
 
-SUMO and simulations of alternative responses are outside the prototype scope.
+The default demonstration uses browser-based paths and simple rules.
+The scenario selector also loads five SUMO-generated traffic replays.
+Simulations of alternative operator responses remain outside its scope.
 A proposed 5G connection could connect cameras where cables are not practical.
 A recorded-video demonstration does not measure 5G performance.
 
@@ -60,5 +65,7 @@ Work remains local until the user requests otherwise.
 
 The local console passed its health checks.
 The new Junction Zero page is available at `/junction` after sign-in.
+The interactive demonstration is available at `/junction/simulation`.
 It includes the example road scene, selection, zoom, pan, reset, and a text alternative.
-Vehicle detection, incident processing, shared camera mapping, and operator response have not been demonstrated in this workspace.
+Real camera detection, persistent incident records, and shared camera mapping remain planned.
+The simulation demonstrates local rules and browser-session review without creating operational records.
