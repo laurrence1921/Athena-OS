@@ -761,7 +761,12 @@ def evaluate_recording(scenario, labels, result, incidents, configuration) -> di
     stops = gt_stops(labels)
     positives = [s for s in stops if s["duration_seconds"] >= obstruction - 1e-6]
     candidates = result["access"]["candidates"]
-    by_identity = {i.identity_sha256: i for i in incidents}
+    # Phase 02: a candidate may be a later observation grouped into an earlier incident.
+    by_identity = {}
+    for incident in incidents:
+        by_identity[incident.identity_sha256] = incident
+        for observation in incident.observations.all():
+            by_identity[observation.identity_sha256] = incident
     matched_positive = {}
     rows = []
     for cand in candidates:
@@ -918,11 +923,17 @@ def exercise_incidents(client, executions, per_scenario) -> dict:
         code, body = act(client, blocked["incident_id"], {"action": "confirm", "expected_revision": detail["revision"]})
         step("confirm blocked-access candidate", code == 200 and body["incident"]["state"] == "confirmed", f"HTTP {code}, state {body.get('incident', {}).get('state')}")
         revision = body.get("incident", {}).get("revision")
-        clear_from = blocked["observed_clear_from_pts"]
+        code, body = act(client, blocked["incident_id"], {"action": "record_response", "expected_revision": revision, "reason": "Security called to move the vehicle."})
+        step("record response (monitoring)", code == 200 and body["incident"]["state"] == "monitoring", f"HTTP {code}, state {body.get('incident', {}).get('state')}")
+        revision = body.get("incident", {}).get("revision", revision)
+        clear_from = (body.get("incident", {}).get("clearance") or {}).get("observed_clear_from_pts", blocked["observed_clear_from_pts"])
         if clear_from is None:
-            code, body = act(client, blocked["incident_id"], {"action": "confirm_clearance", "expected_revision": revision, "source_pts": detail["candidate_pts"]})
-            step("clearance refused (not observed in this recording)", code == 409, f"HTTP {code}: {body.get('error')}")
+            code, body = act(client, blocked["incident_id"], {"action": "mark_clearance_pending", "expected_revision": revision})
+            step("clearance pending refused (not observed in this recording)", code == 409, f"HTTP {code}: {body.get('error')}")
         else:
+            code, body = act(client, blocked["incident_id"], {"action": "mark_clearance_pending", "expected_revision": revision})
+            step("mark clearance pending", code == 200 and body["incident"]["state"] == "clearance_pending", f"HTTP {code}, state {body.get('incident', {}).get('state')}")
+            revision = body.get("incident", {}).get("revision", revision)
             code, body = act(client, blocked["incident_id"], {"action": "confirm_clearance", "expected_revision": revision, "source_pts": max(0.0, clear_from - 2.0)})
             step("clearance before observed_clear_from refused", code == 409, f"HTTP {code}: {body.get('error')}")
             code, body = act(client, blocked["incident_id"], {"action": "confirm_clearance", "expected_revision": revision, "source_pts": clear_from})
@@ -953,7 +964,12 @@ def exercise_incidents(client, executions, per_scenario) -> dict:
         if detail["state"] == "needs_review":
             code, body = act(client, unobserved["incident_id"], {"action": "confirm", "expected_revision": revision})
             revision = body.get("incident", {}).get("revision", revision)
-        code, body = act(client, unobserved["incident_id"], {"action": "confirm_clearance", "expected_revision": revision, "source_pts": detail["last_observed_pts"]})
+        state = body.get("incident", {}).get("state", detail["state"]) if detail["state"] == "needs_review" else detail["state"]
+        if state in ("confirmed", "monitoring"):
+            code, body = act(client, unobserved["incident_id"], {"action": "record_response", "expected_revision": revision, "reason": "Security called."})
+            revision = body.get("incident", {}).get("revision", revision)
+        # Without observed clearance the incident cannot reach clearance_pending, so it cannot close.
+        code, body = act(client, unobserved["incident_id"], {"action": "mark_clearance_pending", "expected_revision": revision})
         step("clearance refused when not observed", code == 409, f"HTTP {code}: {body.get('error')}")
         out["unobserved_clearance_incident_id"] = unobserved["incident_id"]
     return out

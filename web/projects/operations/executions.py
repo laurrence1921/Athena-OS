@@ -1211,35 +1211,37 @@ def _pinned_component(execution, name, model):
     return row
 
 
-def _run_access_rule(execution, owner_key, lease_seconds, heartbeat, report, is_sampled, policy_cfg) -> dict:
-    """Track vehicles, evaluate the blocked-access rule, and record candidates for review."""
-    from ..models import GeometryVersion, RecipeVersion
-    from . import access_incidents, access_rules
+def _frame_value(frame, name):
+    return frame[name] if isinstance(frame, dict) else getattr(frame, name)
 
-    recipe = _pinned_component(execution, "recipe", RecipeVersion)
-    geometry = _pinned_component(execution, "geometry", GeometryVersion)
-    configuration = access_rules.validate_configuration(recipe.configuration)
-    zones = access_rules.validate_zones((geometry.geometry or {}).get("access_zones"))
-    vehicle_frames = [
+
+def access_vehicle_frames(frames, configuration: dict) -> list[dict]:
+    """The detector frames the access rule reads: vehicle labels at or above ``min_score`` only.
+
+    ``frames`` is the detector stream, either report frames (objects) or the stored
+    ``result["detector"]["frames"]`` dicts; both give the same output.
+    """
+    from . import access_rules
+
+    return [
         {
-            "frame_index": frame.frame_index,
-            "pts": frame.pts,
-            "session": frame.session,
+            "frame_index": _frame_value(frame, "frame_index"),
+            "pts": _frame_value(frame, "pts"),
+            "session": _frame_value(frame, "session"),
             "detections": [
                 dict(box)
-                for box in frame.detections
+                for box in _frame_value(frame, "detections")
                 if box["label"] in access_rules.VEHICLE_LABELS and box["score"] >= configuration["min_score"]
             ],
         }
-        for frame in report.frames
+        for frame in frames
     ]
-    vehicle_tracks = tracking.track_detections(
-        vehicle_frames,
-        camera_key=f"recording:{execution.recording_id}",
-        max_gap_seconds=configuration["max_gap_seconds"],
-    )
+
+
+def access_rule_refs(execution, recipe, geometry, configuration, *, model_version_id, artifact_sha256, frame_policy) -> dict:
+    """The provenance block every blocked-access candidate of ``execution`` carries."""
     recording = execution.recording
-    refs = {
+    return {
         "recording_id": str(recording.id),
         "recording_sha256": execution.recording_sha256,
         "source_id": str(recording.source_id),
@@ -1249,18 +1251,120 @@ def _run_access_rule(execution, owner_key, lease_seconds, heartbeat, report, is_
         "recipe_configuration": configuration,
         "geometry_version_id": str(geometry.id),
         "geometry_sha256": geometry.geometry_sha256,
-        "model_version_id": report.model_version_id,
-        "model_artifact_sha256": report.artifact_sha256,
-        "frame_policy": getattr(report, "frame_policy", policy_cfg["frame_processing_policy"]),
+        "model_version_id": model_version_id,
+        "model_artifact_sha256": artifact_sha256,
+        "frame_policy": frame_policy,
     }
+
+
+def evaluate_access_rule(execution, *, frames, configuration, zones, refs, sampled_analysis):
+    """Track the vehicle detections and evaluate the blocked-access rule. Returns (frames, tracks, candidates).
+
+    This is the one code path both the worker (:func:`_run_access_rule`) and the repeat check
+    (:func:`reproduce_access_candidates`) use, so a repeat runs exactly what the worker ran.
+    """
+    from . import access_rules
+
+    vehicle_frames = access_vehicle_frames(frames, configuration)
+    vehicle_tracks = tracking.track_detections(
+        vehicle_frames,
+        camera_key=f"recording:{execution.recording_id}",
+        max_gap_seconds=configuration["max_gap_seconds"],
+    )
     candidates = access_rules.evaluate(
         frames=vehicle_frames,
         tracks=vehicle_tracks.tracks,
         zones=zones,
         configuration=configuration,
         execution_id=str(execution.id),
-        sampled_analysis=bool(is_sampled),
+        sampled_analysis=bool(sampled_analysis),
         refs=refs,
+    )
+    return vehicle_frames, vehicle_tracks, candidates
+
+
+class AccessReproduceUnavailable(ValueError):
+    """The stored output needed to repeat the rule is missing or no longer valid."""
+
+
+def reproduce_access_candidates(execution) -> list[dict]:
+    """Repeat the blocked-access rule on ``execution``'s stored detector output. Writes nothing.
+
+    Uses the stored detector frames, the stored rule configuration and the pinned geometry, with
+    the same execution id and refs. Raises :class:`AccessReproduceUnavailable` with a plain
+    sentence when the stored output is missing.
+    """
+    from ..models import GeometryVersion, RecipeVersion
+    from . import access_rules
+
+    result = execution.result if isinstance(execution.result, dict) else {}
+    detector = result.get("detector")
+    access = result.get("access")
+    if (
+        not isinstance(detector, dict)
+        or not isinstance(detector.get("frames"), list)
+        or not isinstance(access, dict)
+        or not isinstance(access.get("configuration"), dict)
+    ):
+        raise AccessReproduceUnavailable(
+            "The stored detector output for this run is missing, so the rule cannot be repeated."
+        )
+    try:
+        recipe = _pinned_component(execution, "recipe", RecipeVersion)
+        geometry = _pinned_component(execution, "geometry", GeometryVersion)
+        configuration = access_rules.validate_configuration(access["configuration"])
+        zones = access_rules.validate_zones((geometry.geometry or {}).get("access_zones"))
+        refs = access_rule_refs(
+            execution,
+            recipe,
+            geometry,
+            configuration,
+            model_version_id=detector.get("model_version_id"),
+            artifact_sha256=detector.get("artifact_sha256"),
+            frame_policy=detector.get("frame_policy"),
+        )
+        _, _, candidates = evaluate_access_rule(
+            execution,
+            frames=detector["frames"],
+            configuration=configuration,
+            zones=zones,
+            refs=refs,
+            sampled_analysis=bool(access.get("sampled_analysis")),
+        )
+    except (ValueError, KeyError, TypeError) as error:
+        if isinstance(error, AccessReproduceUnavailable):
+            raise
+        raise AccessReproduceUnavailable(
+            "The stored detector output for this run cannot be read, so the rule cannot be repeated."
+        ) from error
+    return candidates
+
+
+def _run_access_rule(execution, owner_key, lease_seconds, heartbeat, report, is_sampled, policy_cfg) -> dict:
+    """Track vehicles, evaluate the blocked-access rule, and record candidates for review."""
+    from ..models import GeometryVersion, RecipeVersion
+    from . import access_incidents, access_rules
+
+    recipe = _pinned_component(execution, "recipe", RecipeVersion)
+    geometry = _pinned_component(execution, "geometry", GeometryVersion)
+    configuration = access_rules.validate_configuration(recipe.configuration)
+    zones = access_rules.validate_zones((geometry.geometry or {}).get("access_zones"))
+    refs = access_rule_refs(
+        execution,
+        recipe,
+        geometry,
+        configuration,
+        model_version_id=report.model_version_id,
+        artifact_sha256=report.artifact_sha256,
+        frame_policy=getattr(report, "frame_policy", policy_cfg["frame_processing_policy"]),
+    )
+    vehicle_frames, vehicle_tracks, candidates = evaluate_access_rule(
+        execution,
+        frames=report.frames,
+        configuration=configuration,
+        zones=zones,
+        refs=refs,
+        sampled_analysis=is_sampled,
     )
     # Incident records commit only while this worker still holds a live lease.
     _require_live_lease(execution, owner_key, lease_seconds, heartbeat)

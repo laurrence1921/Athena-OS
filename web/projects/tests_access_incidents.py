@@ -1,5 +1,9 @@
 """Junction Zero phase 01: blocked-access incident records and operator review.
 
+Updated for phase 02: clearance is confirmed only from ``clearance_pending``
+(confirm -> record_response -> mark_clearance_pending -> confirm_clearance). The full
+phase 02 operations contract is covered in ``tests_access_operations``.
+
 Fixtures are plain database rows (site, source, operation, draft, bundle, recording, execution);
 nothing here depends on the detection rule engine. Candidates follow the documented contract.
 """
@@ -50,7 +54,7 @@ class IncidentBase(TestCase):
         self.client.force_login(self.user)
         self.execution = self.make_execution(self.user)
 
-    def make_execution(self, user, *, recording=None, store=True):
+    def make_execution(self, user, *, recording=None, store=True, pins=None):
         site = Site.objects.create(created_by=user, name="Hospital")
         source = OperationSource.objects.create(site=site, name="North gate camera", kind="recorded_video")
         operation = Operation.objects.create(created_by=user, site=site, source=source, name="Access watch")
@@ -74,7 +78,7 @@ class IncidentBase(TestCase):
                 created_by=user, site=recording.source.site, source=recording.source, name="Access watch 2"
             )
         draft = OperationDraft.objects.create(created_by=user, operation=operation, name="Access watch")
-        snapshot = {"kind": "operation_release_bundle", "component_pins": {}}
+        snapshot = {"kind": "operation_release_bundle", "component_pins": dict(pins or {})}
         bundle = OperationReleaseBundle.objects.create(
             operation=operation,
             draft=draft,
@@ -142,6 +146,17 @@ class IncidentBase(TestCase):
     def record(self, **kwargs):
         return service.record_candidates(self.execution, [self.candidate(**kwargs)])[0]
 
+    def to_clearance_pending(self, incident):
+        """Drive an incident from needs_review to clearance_pending through the API."""
+        for action, extra in (
+            ("confirm", {}),
+            ("record_response", {"reason": "Security called."}),
+            ("mark_clearance_pending", {}),
+        ):
+            response = self.act(incident, action, **extra)
+            self.assertEqual(response.status_code, 200, response.content)
+        return response
+
     def act(self, incident, action, *, client=None, **extra):
         incident.refresh_from_db()
         payload = {"action": action, "expected_revision": incident.revision, **extra}
@@ -162,8 +177,10 @@ class RecordCandidatesTests(IncidentBase):
         self.assertEqual((entry.action, entry.actor_id, entry.to_state), ("recorded", None, "needs_review"))
 
     def test_replaying_the_same_execution_creates_nothing_new(self):
-        first = service.record_candidates(self.execution, [self.candidate(), self.candidate(identity="2")])
-        again = service.record_candidates(self.execution, [self.candidate(), self.candidate(identity="2")])
+        other_zone = {"id": "zone-fire", "name": "Fire lane", "corners": [[0.6, 0.5], [0.9, 0.5], [0.9, 0.9], [0.6, 0.9]]}
+        batch = lambda: [self.candidate(), self.candidate(identity="2", zone=other_zone)]  # noqa: E731
+        first = service.record_candidates(self.execution, batch())
+        again = service.record_candidates(self.execution, batch())
         self.assertEqual([row.pk for row in first], [row.pk for row in again])
         self.assertEqual(AccessIncident.objects.count(), 2)
         self.assertEqual(AccessIncidentAction.objects.count(), 2)
@@ -235,21 +252,25 @@ class TransitionTests(IncidentBase):
         response = self.act(incident, "confirm", source_pts=22.5)
         self.assertEqual(response.status_code, 200, response.content)
         self.assertEqual(response.json()["incident"]["state"], "confirmed")
+        self.assertEqual(self.act(incident, "record_response", reason="Security called.").status_code, 200)
+        self.assertEqual(self.act(incident, "mark_clearance_pending").status_code, 200)
         response = self.act(incident, "confirm_clearance", source_pts=41.0)
         self.assertEqual(response.status_code, 200, response.content)
         data = response.json()["incident"]
-        self.assertEqual((data["state"], data["revision"]), ("closed", 3))
+        self.assertEqual((data["state"], data["revision"]), ("closed", 5))
         history = [(a["action"], a["by"], a["from_state"], a["to_state"], a["source_pts"]) for a in data["actions"]]
         self.assertEqual(
             history,
             [
                 ("recorded", "detector", None, "needs_review", 22.0),
                 ("confirm", "operator", "needs_review", "confirmed", 22.5),
-                ("confirm_clearance", "operator", "confirmed", "closed", 41.0),
+                ("record_response", "operator", "confirmed", "monitoring", None),
+                ("mark_clearance_pending", "operator", "monitoring", "clearance_pending", None),
+                ("confirm_clearance", "operator", "clearance_pending", "closed", 41.0),
             ],
         )
         self.assertEqual(data["actions"][1]["actor"], f"u{self.user.pk}")
-        self.assertEqual(data["allowed_actions"], [])
+        self.assertEqual(data["allowed_actions"], ["note"])
 
     def test_dismiss_needs_a_reason(self):
         incident = self.record()
@@ -268,7 +289,13 @@ class TransitionTests(IncidentBase):
         self.act(incident, "confirm")
         self.assertEqual(self.act(incident, "confirm").status_code, 409)
         self.assertEqual(self.act(incident, "dismiss", reason="late").status_code, 409)
-        self.act(incident, "confirm_clearance", source_pts=41.0)
+        # Phase 02: confirmed -> closed directly is no longer allowed.
+        response = self.act(incident, "confirm_clearance", source_pts=41.0)
+        self.assertEqual(response.status_code, 409)
+        self.assertIn("Mark clearance pending", response.json()["error"])
+        self.act(incident, "record_response", reason="Security called.")
+        self.act(incident, "mark_clearance_pending")
+        self.assertEqual(self.act(incident, "confirm_clearance", source_pts=41.0).status_code, 200)
         for action in ("confirm", "dismiss", "confirm_clearance"):
             with self.subTest(action):
                 response = self.act(incident, action, reason="x", source_pts=50.0)
@@ -295,17 +322,19 @@ class TransitionTests(IncidentBase):
     def test_clearance_refused_without_observed_clearance(self):
         incident = self.record(clear_from=None)
         self.act(incident, "confirm")
-        response = self.act(incident, "confirm_clearance", source_pts=100.0)
+        self.act(incident, "record_response", reason="Security called.")
+        # Without observed clearance the incident cannot even be marked clearance pending.
+        response = self.act(incident, "mark_clearance_pending")
         self.assertEqual(response.status_code, 409)
         self.assertIn("never counts as clearance", response.json()["error"])
         incident.refresh_from_db()
-        self.assertEqual(incident.state, "confirmed")
+        self.assertEqual(incident.state, "monitoring")
         detail = self.client.get(f"/api/access-incidents/{incident.pk}").json()["incident"]
         self.assertIsNotNone(detail["clearance_refusal"])
 
     def test_clearance_refused_before_observed_clear_time_or_without_a_time(self):
         incident = self.record(clear_from=40.0)
-        self.act(incident, "confirm")
+        self.to_clearance_pending(incident)
         response = self.act(incident, "confirm_clearance", source_pts=39.0)
         self.assertEqual(response.status_code, 409)
         self.assertIn("before the zone was observed clear", response.json()["error"])
@@ -376,7 +405,8 @@ class AccessTests(IncidentBase):
         self.assertEqual([row["id"] for row in confirmed], [str(self.incident.pk)])
         operation_id = self.incident.operation_id
         self.assertEqual(len(self.client.get(f"/api/access-incidents?operation_id={operation_id}").json()["incidents"]), 2)
-        self.assertEqual(self.client.get("/api/access-incidents?state=open").status_code, 400)
+        self.assertEqual(len(self.client.get("/api/access-incidents?state=open").json()["incidents"]), 2)
+        self.assertEqual(self.client.get("/api/access-incidents?state=bogus").status_code, 400)
         self.assertEqual(self.client.get("/api/access-incidents?operation_id=nope").status_code, 400)
 
 

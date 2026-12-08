@@ -1,6 +1,6 @@
 # Phase 02 — Incident operations and evidence
 
-**Status:** planned.
+**Status:** complete on simulated footage (2026-12-08).
 **Required input:** the working candidate, review, and clearance process from phase 01.
 
 Use the [Athena design requirements](../design-requirements.md).
@@ -9,6 +9,95 @@ Use the [Athena design requirements](../design-requirements.md).
 
 Repeated observations form one incident with stored evidence, operator decisions, response actions, and confirmed clearance.
 The history remains available after reload, retries, and replay.
+
+## What was delivered
+
+### States and actions
+
+The incident states are `needs_review`, `confirmed`, `monitoring`, `clearance_pending`, `dismissed`, and `closed`.
+The server validates every change. Code: `web/projects/operations/access_incidents.py`.
+
+| Action | From | To | Needs |
+| --- | --- | --- | --- |
+| `confirm` | Needs review | Confirmed | – |
+| `dismiss` | Needs review | Dismissed | Reason |
+| `keep_in_review` | Needs review | Needs review | Reason |
+| `record_response` | Confirmed, Monitoring | Monitoring | Response note |
+| `mark_clearance_pending` | Monitoring | Clearance pending | Observed clearance in the evidence |
+| `resume_monitoring` | Clearance pending | Monitoring | Reason |
+| `confirm_clearance` | Clearance pending | Closed | Recording time at or after the observed clearance |
+| `acknowledge` | Any open state | Same state | Once for each person |
+| `assign` | Any open state | Same state | Responder or team name; an empty name unassigns |
+| `note` | Any state | Same state | Note text |
+
+- Phase 01's direct change from confirmed to closed is removed.
+- Each accepted action adds one history entry and increases the incident revision by one.
+- Each request must send the revision that the operator saw. A stale revision gets HTTP 409, so concurrent decisions cannot overwrite each other.
+- Each entry records the operator, the server time, and the recording time as separate values.
+- The incident row keeps the current state, assignee, and acknowledgment. The history is append-only.
+- The history marks each entry as a rule result, a decision (a state change), a note, or a system entry.
+- The assignee is a free-text responder name, not an Athena account. Operations stay private to their owner.
+
+### One incident for each obstruction
+
+An incident lasts until the zone is observed clear.
+A stop in the same zone before observed clearance becomes another observation of the same incident.
+A stop after observed clearance starts a new incident.
+A closed incident never reopens.
+A different execution never joins an incident.
+
+`AccessIncidentObservation` stores each observation with its evidence and digest.
+A worker retry with the same candidates adds nothing.
+A retry with different evidence is refused.
+
+### Replay runs
+
+Each incident shows its run, for example `Run 2 of 2 · 05846da4`.
+The detail lists incidents from other runs on the same recording and zone that overlap in time.
+They stay separate incidents.
+
+### Evidence and retention
+
+- Source recordings referenced by executions or incidents cannot be deleted.
+- `manage.py expire_incident_media [--dry-run] [--now ISO]` removes recording files after the pinned `evidence_retention_days`.
+- It removes a file only when every incident on the recording is dismissed or closed.
+- It never removes a file with an open incident, training use, or a running execution. It writes a `media_expired` entry to each incident.
+- The page shows a plain message when footage is expired or missing. The evidence and history stay visible.
+
+### Repeat evaluation
+
+`GET /api/access-incidents/<id>/reproduce` runs the rule again on the stored detector output, configuration, and zones.
+It compares the result with the stored evidence digests and changes nothing.
+The page has a **Repeat the rule on stored detections** button.
+
+### Review page
+
+`/junction/incidents` adds these items to the phase 01 page:
+
+- A state filter with **Open** and the six states.
+- A response panel that shows only the actions the server allows.
+- The history timeline, repeated stops, and related runs.
+- The selected playback time in the URL (`?incident=<id>&t=<seconds>`). A reload returns to the same time.
+
+## Verification
+
+- 147 access and role tests pass, including 44 new tests in `tests_access_operations.py`. The 480 tests in the other operation and pipeline suites also pass when run one after the other.
+- The phase 01 script `web/scripts/junction_phase01_run.py` drives the new flow through the API: confirm, record a response, mark clearance pending, and confirm clearance.
+- The page was checked against the phase 01 run data:
+  - Acknowledge, assign, an empty-note refusal, a response, and a stale-revision refusal worked.
+  - The repeat check matched the stored evidence.
+  - A reload restored the playback time.
+- The page was checked in light and dark themes and at 375 px width, with no horizontal scroll.
+- A dry run of `expire_incident_media` kept the recordings with open incidents and the recordings within retention.
+
+## Known limits
+
+- The results come from simulated footage only.
+- Grouping applies inside one execution. The same real event in two executions stays two incidents.
+- Uploading the same video twice makes two recordings, so the run numbers and related incidents do not link them.
+- Assignment does not share an incident with another person. Shared operations need a site permission model.
+- `expire_incident_media` must be run by an administrator or a scheduler. Nothing runs it automatically.
+- The obstruction does not use the crossing-event ledger. It has its own incident and action records.
 
 ## Implementation procedure
 

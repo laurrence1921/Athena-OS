@@ -43,6 +43,11 @@ urlpatterns = [
         incident_views.access_incident_actions,
         name="access-incident-actions",
     ),
+    path(
+        "api/access-incidents/<uuid:incident_id>/reproduce",
+        incident_views.access_incident_reproduce,
+        name="access-incident-reproduce",
+    ),
     path("inspect/new", vision_pages.inspect_new, name="inspect-new"),
     path("inspections", vision_pages.inspections_page, name="inspections-page"),
     path("inspections/<uuid:inspection_id>", vision_pages.inspection_report, name="inspection-report"),

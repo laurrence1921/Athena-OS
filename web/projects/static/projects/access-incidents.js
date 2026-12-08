@@ -1,8 +1,9 @@
-/* Junction Zero incident review (phase 01).
+/* Junction Zero incident review (phases 01 and 02).
 
    The list and the detail come from the owner-scoped JSON API. Nothing here decides anything: the
-   server validates every decision (state, revision, reason, clearance evidence) and the page shows
-   its sentence when it refuses. Detector results and operator decisions are worded apart. */
+   server validates every action (state, revision, reason, clearance evidence) and the page shows
+   its sentence when it refuses. The response panel shows only the actions in `allowed_actions`.
+   Detector results and operator decisions are worded apart. */
 (() => {
   "use strict";
   const root = document.getElementById("aci");
@@ -20,18 +21,58 @@
   const errorBox = $("aci-error");
   const done = $("aci-done");
   const sourcePts = $("aci-source-pts");
-  const reason = $("aci-reason");
+  const assigneeInput = $("aci-assignee");
+  const repeatButton = $("aci-repeat");
+  const repeatResult = $("aci-repeat-result");
+
+  const STATE_WORDS = {
+    needs_review: "Needs review",
+    confirmed: "Confirmed",
+    monitoring: "Monitoring",
+    clearance_pending: "Clearance pending",
+    dismissed: "Dismissed",
+    closed: "Closed"
+  };
+  const OPEN_STATES = new Set(["needs_review", "confirmed", "monitoring", "clearance_pending"]);
   const STATE_CHIP = {
     needs_review: "a-chip--attention",
     confirmed: "a-chip--critical",
+    monitoring: "a-chip--critical",
+    clearance_pending: "a-chip--running aci-chip-steady",
     dismissed: "a-chip--failed",
     closed: "a-chip--clear"
   };
+  const KIND_WORDS = { rule_result: "Detector result", decision: "Decision", note: "Note", system: "System" };
+  const DONE_WORDS = {
+    confirm: "Incident confirmed. Record what you do in response.",
+    dismiss: "Incident dismissed.",
+    keep_in_review: "Kept in review. Your reason is in the history.",
+    record_response: "Response recorded. The incident is now monitored.",
+    mark_clearance_pending: "Marked as clearance pending. Check the footage, then confirm clearance.",
+    resume_monitoring: "Monitoring resumed.",
+    confirm_clearance: "Clearance confirmed. The incident is closed.",
+    acknowledge: "You acknowledged this incident.",
+    note: "Note added."
+  };
+  /* Each action with a text field: the field and the sentence shown when it is empty. */
+  const TEXT_FIELDS = {
+    dismiss: ["aci-reason", "Say why you are dismissing this incident."],
+    keep_in_review: ["aci-reason", "Say why you are keeping this incident in review."],
+    record_response: ["aci-response-note", "Say what you did in response."],
+    resume_monitoring: ["aci-resume-reason", "Say why the zone is not clear yet."],
+    note: ["aci-note", "Write the note first."]
+  };
+
   let incidents = [];
   let current = null;
   let replay = null;
   let pendingSeek = null;
   let frameShown = null;
+  let busy = false;
+  const startParams = new URL(window.location.href).searchParams;
+  const startId = startParams.get("incident");
+  let startTime = startParams.has("t") ? Number(startParams.get("t")) : null;
+  if (!Number.isFinite(startTime) || startTime < 0) startTime = null;
 
   try {
     replay = window.createReplaySurface({ root: root.querySelector(".replay-surface"), video });
@@ -55,22 +96,35 @@
     return data;
   }
 
-  const seconds = value => (value === null || value === undefined || !Number.isFinite(Number(value)))
+  const seconds = value => (value === null || value === undefined || value === "" || !Number.isFinite(Number(value)))
     ? null : Number(value);
   function clock(value) {
     const s = seconds(value);
     if (s === null) return "—";
     const minutes = Math.floor(s / 60);
     const rest = s - minutes * 60;
-    return `${s.toFixed(1)}\u00a0s (${minutes}:${rest.toFixed(1).padStart(4, "0")})`;
+    return `${s.toFixed(1)} s (${minutes}:${rest.toFixed(1).padStart(4, "0")})`;
   }
+  const shortSecs = value => (seconds(value) === null ? "—" : `${seconds(value).toFixed(1)} s`);
   const shortSha = value => (typeof value === "string" && value ? value.slice(0, 12) : "—");
   const evidenceWord = status => status === "insufficient" ? "Insufficient evidence" : "Sufficient evidence";
+  const stateWord = incident => incident.state_label || STATE_WORDS[incident.state] || incident.state;
+  const clearanceOf = incident => incident?.clearance || incident?.evidence?.clearance || {};
+  const runWords = run => (run && run.number && run.of) ? `Run ${run.number} of ${run.of} · ${run.short || String(run.execution_id || "").slice(0, 8)}` : "";
+  function localTime(iso, short = false) {
+    const at = new Date(iso);
+    if (!iso || Number.isNaN(at.getTime())) return iso || "—";
+    return short ? at.toLocaleString(undefined, { dateStyle: "short", timeStyle: "short" }) : at.toLocaleString();
+  }
+  const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
 
   function chip(text, modifier, testid) {
-    const span = document.createElement("span");
-    span.className = `a-chip ${modifier || ""}`.trim();
-    span.textContent = text;
+    const span = el("span", `a-chip ${modifier || ""}`.trim(), text);
     if (testid) span.dataset.testid = testid;
     return span;
   }
@@ -79,48 +133,80 @@
     dl.replaceChildren();
     for (const [term, value, opts = {}] of rows) {
       const wrap = document.createElement("div");
-      const dt = document.createElement("dt");
-      dt.textContent = term;
-      const dd = document.createElement("dd");
-      dd.textContent = value;
+      const dd = el("dd", "", value);
       if (opts.testid) dd.dataset.testid = opts.testid;
       if (opts.muted) dd.classList.add("aci-muted");
-      wrap.append(dt, dd);
+      wrap.append(el("dt", "", term), dd);
       dl.append(wrap);
     }
   }
+
+  /* ---- playback time in the URL ---- */
+  let urlTimer = null;
+  let lastUrlWrite = 0;
+  function writeUrl({ id, time } = {}) {
+    const url = new URL(window.location.href);
+    if (id !== undefined) {
+      if (url.searchParams.get("incident") !== id) url.searchParams.delete("t");
+      url.searchParams.set("incident", id);
+    }
+    if (time !== undefined) {
+      if (time === null) url.searchParams.delete("t");
+      else url.searchParams.set("t", time.toFixed(1));
+    }
+    window.history.replaceState(null, "", url);
+  }
+  /* Throttled to at most two writes a second, with a trailing write so the last position is kept. */
+  function syncTimeToUrl() {
+    if (!current || current.media_status !== "available" || video.readyState < 1) return;
+    const wait = 500 - (performance.now() - lastUrlWrite);
+    window.clearTimeout(urlTimer);
+    if (wait > 0) { urlTimer = window.setTimeout(syncTimeToUrl, wait); return; }
+    lastUrlWrite = performance.now();
+    if (Number.isFinite(video.currentTime)) writeUrl({ id: current.id, time: video.currentTime });
+  }
+  video.addEventListener("seeked", syncTimeToUrl);
+  video.addEventListener("pause", syncTimeToUrl);
 
   /* ---- list ---- */
   function renderList() {
     list.replaceChildren();
     count.textContent = incidents.length ? `(${incidents.length})` : "";
-    empty.hidden = incidents.length > 0;
+    empty.hidden = incidents.length > 0 || Boolean(filter.value);
     listStatus.textContent = incidents.length
       ? `${incidents.length} incident${incidents.length === 1 ? "" : "s"}.`
-      : (filter.value ? "No incidents in this state." : "");
-    if (!incidents.length && filter.value) empty.hidden = true;
+      : (filter.value === "open" ? "No open incidents." : filter.value ? "No incidents in this state." : "");
     for (const item of incidents) {
       const li = document.createElement("li");
-      const button = document.createElement("button");
+      const button = el("button", "aci-item");
       button.type = "button";
-      button.className = "aci-item";
       button.dataset.incidentId = item.id;
       button.dataset.testid = `incident-item-${item.id}`;
       button.setAttribute("aria-pressed", String(current?.id === item.id));
-      const top = document.createElement("span");
-      top.className = "aci-item-top";
-      top.append(chip(item.state_label, STATE_CHIP[item.state]));
+      const top = el("span", "aci-item-top");
+      top.append(chip(stateWord(item), STATE_CHIP[item.state]));
       if (item.evidence_status === "insufficient") top.append(chip("Insufficient", "a-chip--attention"));
-      const title = document.createElement("strong");
-      title.className = "aci-item-title";
-      title.textContent = `${item.zone.name} · ${item.label}`;
-      const meta = document.createElement("span");
-      meta.className = "aci-item-meta";
-      meta.textContent = `Stopped from ${clock(item.stopped_since_pts)} · rule met ${seconds(item.candidate_pts)?.toFixed(1)} s`;
-      const file = document.createElement("span");
-      file.className = "aci-item-file";
-      file.textContent = `${item.source_name} · ${item.recording_filename}`;
-      button.append(top, title, meta, file);
+      if (item.acknowledged) {
+        const ack = el("span", "aci-item-ack");
+        const tick = el("span", "", "✓");
+        tick.setAttribute("aria-hidden", "true");
+        ack.append(tick, document.createTextNode(" Acknowledged"));
+        ack.dataset.testid = "incident-item-acknowledged";
+        top.append(ack);
+      }
+      const title = el("strong", "aci-item-title", `${item.zone.name} · ${item.label}`);
+      const meta = el("span", "aci-item-meta",
+        `Stopped from ${clock(item.stopped_since_pts)} · rule met ${shortSecs(item.candidate_pts)}`);
+      button.append(top, title, meta);
+      const ops = [];
+      if (item.assignee) ops.push(`Assigned to ${item.assignee}`);
+      if (Number(item.observation_count) > 1) ops.push(`${item.observation_count} stops`);
+      if (item.last_action_at) ops.push(`Last action ${localTime(item.last_action_at, true)}`);
+      if (ops.length) button.append(el("span", "aci-item-meta", ops.join(" · ")));
+      const fileParts = [item.source_name, item.recording_filename];
+      const run = runWords(item.run);
+      if (run) fileParts.push(run);
+      button.append(el("span", "aci-item-file", fileParts.join(" · ")));
       button.addEventListener("click", () => select(item.id, { focusHeading: false }));
       li.append(button);
       list.append(li);
@@ -159,7 +245,25 @@
     }
   }
 
-  /* ---- detail ---- */
+  function updateListItem(incident) {
+    const index = incidents.findIndex(item => item.id === incident.id);
+    if (index < 0) return;
+    incidents[index] = { ...incidents[index], ...incident };
+    renderList();
+  }
+
+  /* ---- overlay ---- */
+  function evidenceFrames() {
+    if (!current) return [];
+    const observations = current.observations || [];
+    const frames = observations.flatMap(obs => obs?.evidence?.evidence_frames || []);
+    return frames.length ? frames : (current.evidence.evidence_frames || []);
+  }
+  function nearestFrame(time) {
+    let nearest = null;
+    for (const frame of evidenceFrames()) if (!nearest || Math.abs(frame.pts - time) < Math.abs(nearest.pts - time)) nearest = frame;
+    return nearest;
+  }
   function overlayObjects(time) {
     if (!current) return [];
     const objects = [{
@@ -168,10 +272,8 @@
       label: `Protected zone: ${current.evidence.zone.name}`,
       corners: current.evidence.zone.corners
     }];
-    const frames = current.evidence.evidence_frames || [];
-    if (frames.length) {
-      let nearest = frames[0];
-      for (const frame of frames) if (Math.abs(frame.pts - time) < Math.abs(nearest.pts - time)) nearest = frame;
+    const nearest = nearestFrame(time);
+    if (nearest) {
       const b = nearest.box;
       objects.push({
         id: "box",
@@ -183,16 +285,17 @@
     }
     return objects;
   }
+  function marks() {
+    const times = [{ time: current.stopped_since_pts }, { time: current.candidate_pts }];
+    for (const obs of (current.observations || []).slice(1)) times.push({ time: obs.stopped_since_pts });
+    return times.filter(mark => seconds(mark.time) !== null);
+  }
 
   function redrawOverlay() {
-    if (!replay || !current) return;
-    const frames = current.evidence.evidence_frames || [];
-    let nearest = null;
-    for (const frame of frames) if (!nearest || Math.abs(frame.pts - video.currentTime) < Math.abs(nearest.pts - video.currentTime)) nearest = frame;
+    if (!replay || !current || current.media_status !== "available") return;
+    const nearest = nearestFrame(video.currentTime);
     if (nearest && nearest.frame_index === frameShown) return;
-    replay.show(overlayObjects(video.currentTime), [
-      { time: current.stopped_since_pts }, { time: current.candidate_pts }
-    ]);
+    replay.show(overlayObjects(video.currentTime), marks());
   }
   video.addEventListener("timeupdate", redrawOverlay);
   video.addEventListener("seeked", redrawOverlay);
@@ -205,60 +308,70 @@
 
   function seek(value) {
     const s = seconds(value);
-    if (s === null) return;
+    if (s === null || !current || current.media_status !== "available") return;
     if (video.readyState >= 1) video.currentTime = s;
     else pendingSeek = s;
   }
 
+  /* ---- detail ---- */
   function renderDetail(incident) {
+    const changed = !current || current.id !== incident.id;
     current = incident;
     frameShown = null;
     body.hidden = false;
     detailEmpty.hidden = true;
     heading.textContent = `${incident.zone.name} · ${incident.label}`;
     $("aci-origin").textContent = incident.origin_text;
-    $("aci-recording").textContent =
-      `${incident.recording.source_name} · ${incident.recording.filename} · run ${incident.execution_id.slice(0, 8)} · track ${incident.track_id}`;
-    const chips = $("aci-chips");
-    chips.replaceChildren(
-      chip(incident.state_label, STATE_CHIP[incident.state], "incident-state"),
-      chip(evidenceWord(incident.evidence_status), incident.evidence_status === "insufficient" ? "a-chip--attention" : "", "incident-evidence-status")
-    );
+    const recordingParts = [incident.recording.source_name, incident.recording.filename,
+      runWords(incident.run) || `run ${incident.execution_id.slice(0, 8)}`, `track ${incident.track_id}`];
+    $("aci-recording").textContent = recordingParts.join(" · ");
+    renderChips(incident);
 
     const available = incident.media_status === "available";
-    $("aci-media-missing").hidden = available;
+    const mediaNote = $("aci-media-missing");
+    mediaNote.hidden = available;
+    $("aci-media-message").textContent = incident.media_message
+      || "The recording file is not stored any more, so the footage cannot play. The detector evidence and history below are kept.";
     $("aci-replay").hidden = !available;
-    $("aci-use-time").disabled = !available;
+    $("aci-use-time").hidden = !available;
     if (available) {
       const stage = root.querySelector(".replay-stage");
       const { width, height } = incident.recording;
       /* The overlay maps fractions of the stage, so the stage takes the recording's own shape. */
       if (stage && width > 0 && height > 0) stage.style.aspectRatio = `${width} / ${height}`;
+      let target = null;
+      if (changed) {
+        target = incident.stopped_since_pts;
+        if (startTime !== null && incident.id === startId) target = startTime;
+        startTime = null;
+      }
       const url = incident.recording.content_url;
       if (video.dataset.src !== url) {
         video.dataset.src = url;
-        pendingSeek = incident.stopped_since_pts;
+        pendingSeek = target ?? incident.stopped_since_pts;
         video.src = url;
         video.load();
-      } else {
-        seek(incident.stopped_since_pts);
+      } else if (target !== null) {
+        seek(target);
       }
-      if (replay) replay.show(overlayObjects(incident.stopped_since_pts), [{ time: incident.stopped_since_pts }, { time: incident.candidate_pts }]);
-    } else {
+      if (replay) replay.show(overlayObjects(seconds(target) ?? video.currentTime), marks());
+    } else if (video.dataset.src) {
+      video.pause();
       video.removeAttribute("src");
       delete video.dataset.src;
       video.load();
+      if (changed) writeUrl({ time: null });
     }
-    $("aci-jump-clear").disabled = seconds(incident.observed_clear_from_pts) === null || !available;
+    const clearance = clearanceOf(incident);
+    $("aci-jump-clear").disabled = seconds(clearance.observed_clear_from_pts) === null || !available;
 
     const ev = incident.evidence;
-    const clearance = ev.clearance || {};
     fillDl($("aci-times"), [
       ["First seen in zone", clock(incident.first_seen_pts)],
       ["Stopped since", clock(incident.stopped_since_pts)],
       ["Rule met", clock(incident.candidate_pts)],
       ["Last observed in zone", clock(incident.last_observed_pts)],
-      ["Stop duration", `${Number(ev.stop_duration_seconds).toFixed(1)}\u00a0s`],
+      ["Stop duration", `${Number(ev.stop_duration_seconds).toFixed(1)} s`],
       ["Observed clear from", seconds(clearance.observed_clear_from_pts) === null ? "Not observed" : clock(clearance.observed_clear_from_pts),
         { testid: "incident-observed-clear", muted: seconds(clearance.observed_clear_from_pts) === null }],
       ["Zone observed until", seconds(clearance.zone_observed_until_pts) === null ? "Unknown" : clock(clearance.zone_observed_until_pts)]
@@ -268,15 +381,15 @@
     fillDl($("aci-coverage"), [
       ["Frames in episode", String(obs.frames_in_episode)],
       ["Frames with the vehicle visible", String(obs.visible_frames)],
-      ["Largest gap between frames", `${Number(obs.max_gap_seconds).toFixed(2)}\u00a0s`],
-      ["Movement while stopped", `${Number(motion.max_displacement).toFixed(3)} (limit ${Number(motion.threshold).toFixed(3)} over ${Number(motion.window_seconds).toFixed(1)}\u00a0s, in vehicle heights)`],
-      ["Clearance needed", `${Number(clearance.clear_seconds_required).toFixed(1)}\u00a0s of an observed empty zone`],
+      ["Largest gap between frames", `${Number(obs.max_gap_seconds).toFixed(2)} s`],
+      ["Movement while stopped", `${Number(motion.max_displacement).toFixed(3)} (limit ${Number(motion.threshold).toFixed(3)} over ${Number(motion.window_seconds).toFixed(1)} s, in vehicle heights)`],
+      ["Clearance needed", `${Number(clearance.clear_seconds_required).toFixed(1)} s of an observed empty zone`],
       ["Clearance note", clearance.reason || "—"],
       ["Frame policy", ev.refs.frame_policy]
     ]);
     const reasons = ev.insufficient_reasons || [];
     $("aci-insufficient").hidden = incident.evidence_status !== "insufficient";
-    $("aci-reasons").replaceChildren(...reasons.map(text => Object.assign(document.createElement("li"), { textContent: text })));
+    $("aci-reasons").replaceChildren(...reasons.map(text => el("li", "", text)));
 
     const refs = ev.refs;
     fillDl($("aci-refs"), [
@@ -290,75 +403,204 @@
       ["Evidence digest", shortSha(incident.evidence_sha256)]
     ]);
 
-    renderReview(incident);
+    renderObservations(incident, available);
+    renderReview(incident, { reset: changed });
     renderHistory(incident.actions || []);
+    renderRelated(incident.related || []);
+    if (changed) {
+      repeatResult.replaceChildren();
+      repeatButton.disabled = false;
+    }
+    repeatButton.hidden = !incident.reproduce_url;
     for (const button of list.querySelectorAll(".aci-item")) {
       button.setAttribute("aria-pressed", String(button.dataset.incidentId === incident.id));
     }
   }
 
-  function renderReview(incident) {
-    const allowed = new Set(incident.allowed_actions || []);
-    const help = $("aci-review-help");
-    errorBox.hidden = true;
-    $("aci-confirm").hidden = !allowed.has("confirm");
-    $("aci-clear").hidden = !allowed.has("confirm_clearance");
-    $("aci-dismiss-field").hidden = !allowed.has("dismiss");
-    $("aci-time-field").hidden = !(allowed.has("confirm") || allowed.has("confirm_clearance"));
-    $("aci-review-fields").hidden = allowed.size === 0;
-    if (allowed.has("confirm")) {
-      help.textContent = "Watch the footage from the stop. Confirm if a vehicle blocks the protected zone; dismiss it with a reason if not.";
-    } else if (allowed.has("confirm_clearance")) {
-      help.textContent = incident.clearance_refusal
-        ? incident.clearance_refusal
-        : `The recording shows the zone clear from ${clock(incident.observed_clear_from_pts)}. Watch it, then give the time you saw it clear.`;
-      $("aci-clear").disabled = Boolean(incident.clearance_refusal);
-    } else if (incident.state === "dismissed") {
-      help.textContent = "This incident was dismissed. No further decision is needed.";
-    } else {
-      help.textContent = "This incident is closed. No further decision is needed.";
+  function acknowledgedByYou(incident) {
+    /* The API leaves "acknowledge" out of allowed_actions once this user has acknowledged an open incident. */
+    if (typeof incident.acknowledged_by_you === "boolean") return incident.acknowledged_by_you;
+    return OPEN_STATES.has(incident.state) && !(incident.allowed_actions || []).includes("acknowledge");
+  }
+
+  function renderChips(incident) {
+    const chips = [
+      chip(stateWord(incident), STATE_CHIP[incident.state], "incident-state"),
+      chip(evidenceWord(incident.evidence_status), incident.evidence_status === "insufficient" ? "a-chip--attention" : "", "incident-evidence-status")
+    ];
+    if (incident.assignee) chips.push(chip(`Assigned to ${incident.assignee}`, "aci-chip-plain", "incident-assignee-chip"));
+    if (incident.acknowledged) {
+      chips.push(chip(acknowledgedByYou(incident) ? "Acknowledged by you" : "Acknowledged", "aci-chip-plain", "incident-acknowledged-chip"));
+    } else if (OPEN_STATES.has(incident.state)) {
+      chips.push(chip("Not acknowledged", "aci-chip-plain", "incident-acknowledged-chip"));
     }
-    if (!allowed.has("confirm_clearance")) $("aci-clear").disabled = false;
-    sourcePts.value = "";
-    reason.value = "";
+    $("aci-chips").replaceChildren(...chips);
+  }
+
+  function renderObservations(incident, available) {
+    const observations = incident.observations || [];
+    const section = $("aci-observations");
+    const many = Number(incident.observation_count) > 1 && observations.length > 1;
+    section.hidden = !many;
+    const target = $("aci-obs-list");
+    target.replaceChildren();
+    if (!many) return;
+    $("aci-observation-count").textContent = `(${observations.length})`;
+    for (const obs of observations) {
+      const n = Number(obs.sequence) + 1;
+      const li = el("li", "aci-obs");
+      const text = el("div", "aci-obs-text");
+      text.append(el("strong", "", `Stop ${n}`));
+      text.append(el("span", "aci-obs-times",
+        `Stopped from ${shortSecs(obs.stopped_since_pts)} · rule met ${shortSecs(obs.candidate_pts)} · last seen ${shortSecs(obs.last_observed_pts)}`));
+      if (obs.evidence_status === "insufficient") text.append(chip("Insufficient", "a-chip--attention"));
+      li.append(text);
+      if (available) {
+        const jumps = el("div", "aci-obs-jumps");
+        jumps.setAttribute("role", "group");
+        jumps.setAttribute("aria-label", `Go to stop ${n}`);
+        for (const [field, words] of [["stopped_since_pts", "Stopped since"], ["candidate_pts", "Rule met"]]) {
+          if (seconds(obs[field]) === null) continue;
+          const button = el("button", "a-btn a-btn--sm", words);
+          button.type = "button";
+          button.setAttribute("aria-label", `Stop ${n}: go to ${words.toLowerCase()}, ${Number(obs[field]).toFixed(1)} seconds`);
+          button.dataset.testid = `incident-observation-${n}-${field}`;
+          button.addEventListener("click", () => seek(obs[field]));
+          jumps.append(button);
+        }
+        li.append(jumps);
+      }
+      target.append(li);
+    }
+  }
+
+  function renderRelated(related) {
+    const section = $("aci-related");
+    section.hidden = related.length === 0;
+    const target = $("aci-related-list");
+    target.replaceChildren();
+    for (const item of related) {
+      const li = el("li", "aci-related-item");
+      const link = el("a", "aci-related-link", `Run ${item.run?.short || item.run_short || item.short || "?"}`);
+      link.href = `?incident=${encodeURIComponent(item.id)}`;
+      link.dataset.testid = `incident-related-${item.id}`;
+      link.addEventListener("click", event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+        event.preventDefault();
+        select(item.id, { focusHeading: true });
+      });
+      li.append(link, chip(item.state_label || STATE_WORDS[item.state] || item.state, STATE_CHIP[item.state]),
+        el("span", "aci-related-meta", `Stopped from ${shortSecs(item.stopped_since_pts)}`));
+      target.append(li);
+    }
+  }
+
+  function renderReview(incident, { reset = false } = {}) {
+    const allowed = new Set(incident.allowed_actions || []);
+    const show = (id, visible) => { $(id).hidden = !visible; };
+    const help = $("aci-review-help");
+    if (reset) {
+      errorBox.hidden = true;
+      errorBox.textContent = "";
+      done.textContent = "";
+      for (const id of ["aci-reason", "aci-response-note", "aci-resume-reason", "aci-note", "aci-assignee"]) $(id).value = "";
+    }
+    show("aci-confirm", allowed.has("confirm"));
+    show("aci-mark-pending", allowed.has("mark_clearance_pending"));
+    show("aci-form-review", allowed.has("dismiss") || allowed.has("keep_in_review"));
+    show("aci-dismiss", allowed.has("dismiss"));
+    show("aci-keep", allowed.has("keep_in_review"));
+    show("aci-form-response", allowed.has("record_response"));
+    show("aci-form-clearance", allowed.has("confirm_clearance"));
+    show("aci-form-resume", allowed.has("resume_monitoring"));
+    show("aci-ack-row", allowed.has("acknowledge"));
+    show("aci-form-assign", allowed.has("assign"));
+    show("aci-unassign", allowed.has("assign") && Boolean(incident.assignee));
+    $("aci-assign").textContent = incident.assignee ? "Change" : "Assign";
+    show("aci-coord", allowed.has("acknowledge") || allowed.has("assign"));
+    show("aci-form-note", allowed.has("note"));
+    show("aci-review-fields", allowed.size > 0);
+    if (allowed.has("assign") && (reset || !assigneeInput.value)) assigneeInput.value = incident.assignee || "";
+
+    const clearance = clearanceOf(incident);
+    const observedClear = seconds(clearance.observed_clear_from_pts);
+    const pendingHelp = $("aci-pending-help");
+    const pendingBlocked = allowed.has("mark_clearance_pending") && observedClear === null;
+    $("aci-mark-pending").disabled = pendingBlocked;
+    pendingHelp.hidden = !pendingBlocked;
+    pendingHelp.textContent = pendingBlocked
+      ? (incident.clearance_refusal || "The recording has not shown the zone clear yet, so clearance cannot be marked pending.")
+      : "";
+    $("aci-clear").disabled = allowed.has("confirm_clearance") && Boolean(incident.clearance_refusal);
+    if (allowed.has("confirm_clearance") && (reset || sourcePts.value === "") && observedClear !== null) {
+      sourcePts.value = observedClear.toFixed(1);
+    }
+
+    const words = {
+      needs_review: "Watch the footage from the stop. Confirm if a vehicle blocks the protected zone. Dismiss it with a reason if not.",
+      confirmed: "Record what you do about the blocked zone, for example a call to security.",
+      monitoring: "Keep watching the zone. When the recording shows it clear, mark clearance pending.",
+      clearance_pending: incident.clearance_refusal
+        || `The recording shows the zone clear from ${clock(observedClear)}. Check it, then confirm clearance. If the zone is not clear, resume monitoring.`,
+      dismissed: "This incident was dismissed. You can still add a note.",
+      closed: "This incident is closed. You can still add a note."
+    };
+    help.textContent = words[incident.state] || "";
   }
 
   function renderHistory(actions) {
     const history = $("aci-history");
     history.replaceChildren();
     for (const entry of actions) {
-      const li = document.createElement("li");
-      li.className = `aci-history-item aci-history-item--${entry.by}`;
-      const who = document.createElement("strong");
-      who.textContent = entry.by === "detector" ? "Detector run" : `Operator ${entry.actor || ""}`.trim();
-      const what = document.createElement("span");
-      const verb = entry.by === "detector" ? "recorded a candidate (needs review)" : entry.action_label.toLowerCase();
-      what.textContent = ` ${verb}`;
-      const when = document.createElement("span");
-      when.className = "aci-history-meta";
-      const at = new Date(entry.acted_at);
-      const parts = [`at ${Number.isNaN(at.getTime()) ? entry.acted_at : at.toLocaleString()}`];
-      if (seconds(entry.source_pts) !== null) parts.push(`${entry.by === "detector" ? "rule met at" : "reviewed"} ${Number(entry.source_pts).toFixed(1)} s of the recording`);
-      when.textContent = parts.join(" · ");
-      li.append(who, what, document.createElement("br"), when);
+      const kind = entry.kind || (entry.by === "detector" ? "rule_result" : "decision");
+      const li = el("li", `aci-history-item aci-history-item--${kind}`);
+      li.dataset.kind = kind;
+      const head = el("p", "aci-history-head");
+      head.append(el("span", "aci-kind", KIND_WORDS[kind] || kind));
+      const actor = kind === "rule_result" ? "Detector run"
+        : kind === "system" && !entry.actor ? "System"
+          : `Operator ${entry.actor_name || entry.actor || ""}`.trim();
+      head.append(el("strong", "", actor));
+      const verb = kind === "rule_result" ? "recorded a candidate (needs review)" : String(entry.action_label || entry.action).toLowerCase();
+      head.append(document.createTextNode(` ${verb}`));
+      li.append(head);
+      if (entry.from_state && entry.to_state && entry.from_state !== entry.to_state) {
+        li.append(el("p", "aci-history-change",
+          `${STATE_WORDS[entry.from_state] || entry.from_state} → ${STATE_WORDS[entry.to_state] || entry.to_state}`));
+      }
+      const meta = el("dl", "aci-history-meta");
+      const server = document.createElement("div");
+      const time = el("time", "", localTime(entry.acted_at));
+      time.dateTime = entry.acted_at || "";
+      const serverDd = document.createElement("dd");
+      serverDd.append(time);
+      server.append(el("dt", "", "Server time"), serverDd);
+      meta.append(server);
+      if (seconds(entry.source_pts) !== null) {
+        const source = document.createElement("div");
+        source.append(el("dt", "", kind === "rule_result" ? "Rule met at" : "Recording time"),
+          el("dd", "", `${Number(entry.source_pts).toFixed(1)} s`));
+        meta.append(source);
+      }
+      li.append(meta);
+      if (entry.action === "assign" && typeof entry.assignee === "string") {
+        li.append(el("p", "aci-history-reason", entry.assignee ? `Assigned to ${entry.assignee}` : "Assignee removed"));
+      }
       if (entry.reason) {
-        const why = document.createElement("q");
-        why.className = "aci-history-reason";
-        why.textContent = entry.reason;
-        li.append(document.createElement("br"), why);
+        const why = el("p", "aci-history-reason");
+        why.append(el("q", "", entry.reason));
+        li.append(why);
       }
       history.append(li);
     }
   }
 
   async function select(id, { focusHeading = true, quiet = false } = {}) {
-    done.textContent = "";
+    if (current?.id !== id) done.textContent = "";
     try {
       const data = await api(`/api/access-incidents/${encodeURIComponent(id)}`);
       renderDetail(data.incident);
-      const url = new URL(window.location.href);
-      url.searchParams.set("incident", id);
-      window.history.replaceState(null, "", url);
+      writeUrl({ id });
       if (focusHeading) heading.focus();
     } catch (error) {
       if (quiet) return;
@@ -373,60 +615,155 @@
     sourcePts.focus();
   });
   root.querySelectorAll("[data-jump]").forEach(button => {
-    button.addEventListener("click", () => { if (current) seek(current[button.dataset.jump]); });
+    button.addEventListener("click", () => {
+      if (!current) return;
+      const field = button.dataset.jump;
+      seek(field === "observed_clear_from_pts" ? clearanceOf(current).observed_clear_from_pts : current[field]);
+    });
   });
 
-  async function decide(action) {
-    if (!current) return;
+  /* ---- actions ---- */
+  function showError(message, focusTarget) {
+    done.textContent = "";
+    errorBox.textContent = message;
+    errorBox.hidden = false;
+    (focusTarget || errorBox).focus();
+  }
+
+  function setBusy(on, trigger) {
+    busy = on;
+    root.querySelectorAll("[data-action]").forEach(button => {
+      if (on) {
+        button.dataset.wasDisabled = String(button.disabled);
+        button.disabled = true;
+      } else {
+        button.disabled = button.dataset.wasDisabled === "true";
+        delete button.dataset.wasDisabled;
+        button.removeAttribute("aria-busy");
+      }
+    });
+    if (on && trigger) {
+      trigger.setAttribute("aria-busy", "true");
+      trigger.dataset.label = trigger.textContent;
+      trigger.textContent = "Saving…";
+    } else if (!on) {
+      root.querySelectorAll("[data-action][data-label]").forEach(button => {
+        button.textContent = button.dataset.label;
+        delete button.dataset.label;
+      });
+    }
+  }
+
+  async function act(name, trigger) {
+    if (!current || busy) return;
     errorBox.hidden = true;
     done.textContent = "";
+    const action = name === "unassign" ? "assign" : name;
     const payload = { action, expected_revision: current.revision };
-    const typed = sourcePts.value.trim();
-    if (typed !== "") payload.source_pts = Number(typed);
-    if (action === "dismiss") {
-      if (!reason.value.trim()) {
-        errorBox.textContent = "Say why you are dismissing this incident.";
-        errorBox.hidden = false;
-        reason.focus();
-        return;
-      }
-      payload.reason = reason.value.trim();
-      delete payload.source_pts;
+    let usedField = null;
+    if (TEXT_FIELDS[action]) {
+      const [fieldId, missing] = TEXT_FIELDS[action];
+      const field = $(fieldId);
+      if (!field.value.trim()) { showError(missing, field); return; }
+      payload.reason = field.value.trim();
+      usedField = field;
     }
-    const buttons = root.querySelectorAll("[data-action]");
-    buttons.forEach(button => { button.setAttribute("aria-busy", "true"); });
+    if (action === "confirm_clearance") {
+      const typed = seconds(sourcePts.value.trim());
+      if (typed === null) { showError("Give the recording time when you saw the zone clear.", sourcePts); return; }
+      payload.source_pts = typed;
+    }
+    if (action === "assign") {
+      payload.assignee = name === "unassign" ? "" : assigneeInput.value.trim();
+      if (name !== "unassign" && !payload.assignee) { showError("Type the responder or team to assign.", assigneeInput); return; }
+    }
+    setBusy(true, trigger);
+    let message = null;
+    let failure = null;
     try {
       const data = await api(`/api/access-incidents/${encodeURIComponent(current.id)}/actions`, {
         method: "POST",
         body: JSON.stringify(payload)
       });
       const updated = data.incident;
-      const index = incidents.findIndex(item => item.id === updated.id);
-      if (index >= 0) incidents[index] = { ...incidents[index], ...updated };
-      renderList();
+      if (usedField) usedField.value = "";
+      if (action === "confirm_clearance") sourcePts.value = "";
+      if (action === "assign") assigneeInput.value = updated.assignee || "";
+      setBusy(false);
+      updateListItem(updated);
       renderDetail(updated);
-      done.textContent = `Your decision was saved: ${updated.state_label.toLowerCase()}.`;
+      message = action === "assign"
+        ? (payload.assignee ? `Assigned to ${payload.assignee}.` : "Assignee removed.")
+        : (DONE_WORDS[action] || `Saved: ${stateWord(updated).toLowerCase()}.`);
     } catch (error) {
-      errorBox.textContent = error.message;
-      errorBox.hidden = false;
+      failure = error;
+      setBusy(false);
       if (error.status === 409) {
-        /* Someone else may have decided, or the evidence refused it: show the stored state again. */
+        /* Someone else may have acted, or the evidence refused it: show the stored incident again. */
         try {
           const data = await api(`/api/access-incidents/${encodeURIComponent(current.id)}`);
-          const keep = error.message;
+          updateListItem(data.incident);
           renderDetail(data.incident);
-          errorBox.textContent = keep;
-          errorBox.hidden = false;
         } catch (ignored) { /* keep the message */ }
       }
-    } finally {
-      buttons.forEach(button => button.removeAttribute("aria-busy"));
+    }
+    if (failure) {
+      const reloaded = failure.status === 409 ? " The incident was loaded again with its current state." : "";
+      showError(`${failure.message}${reloaded}`);
+    } else {
+      done.textContent = message;
+      done.focus();
     }
   }
-  root.querySelectorAll("[data-action]").forEach(button => {
-    button.addEventListener("click", () => decide(button.dataset.action));
+
+  root.querySelectorAll("button[data-action]:not([type='submit'])").forEach(button => {
+    button.addEventListener("click", () => act(button.dataset.action, button));
+  });
+  root.querySelectorAll(".aci-form").forEach(form => {
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const submitter = event.submitter && event.submitter.dataset.action
+        ? event.submitter
+        : form.querySelector("button[type='submit']:not([hidden])");
+      if (submitter && !submitter.disabled) act(submitter.dataset.action, submitter);
+    });
+  });
+
+  /* ---- repeat the rule ---- */
+  repeatButton.addEventListener("click", async () => {
+    if (!current?.reproduce_url || repeatButton.disabled) return;
+    const id = current.id;
+    repeatButton.disabled = true;
+    repeatButton.setAttribute("aria-busy", "true");
+    const label = repeatButton.textContent;
+    repeatButton.textContent = "Repeating…";
+    repeatResult.replaceChildren(el("p", "a-help", "Repeating the rule on the stored detections…"));
+    try {
+      const data = await api(current.reproduce_url);
+      if (current?.id !== id) return;
+      const note = el("div", `a-note ${data.reproduced ? "a-note--ok" : "a-note--warn"}`);
+      const text = document.createElement("div");
+      text.append(el("p", "", data.message || (data.reproduced ? "The rule gave the same result." : "The rule gave a different result.")));
+      const rows = data.observations || [];
+      if (rows.length) {
+        const ul = el("ul", "aci-repeat-list");
+        for (const row of rows) {
+          ul.append(el("li", "", `Evidence ${shortSha(row.identity_sha256)}: ${row.match ? "same digest" : "different digest"}`));
+        }
+        text.append(ul);
+      }
+      note.append(text);
+      repeatResult.replaceChildren(note);
+    } catch (error) {
+      if (current?.id !== id) return;
+      repeatResult.replaceChildren(el("p", "a-error", error.message));
+    } finally {
+      repeatButton.disabled = false;
+      repeatButton.removeAttribute("aria-busy");
+      repeatButton.textContent = label;
+    }
   });
 
   filter.addEventListener("change", () => loadList(current?.id));
-  loadList(new URL(window.location.href).searchParams.get("incident"));
+  loadList(startId);
 })();

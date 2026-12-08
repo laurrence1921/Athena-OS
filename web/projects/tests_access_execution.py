@@ -15,7 +15,7 @@ from unittest import skipUnless
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 
-from .models import AccessIncident, ModelVersion, OperationReleaseBundle
+from .models import AccessIncident, AccessIncidentObservation, ModelVersion, OperationReleaseBundle
 from .operations import executions
 from .tests_t21_inference import REQUIRE_FFMPEG, InferenceBase, make_clip
 from .training import register_backend, unregister_backend
@@ -156,6 +156,12 @@ class VehicleAccessExecutionTests(InferenceBase):
         incidents = list(AccessIncident.objects.filter(execution=finished))
         self.assertEqual([str(i.id) for i in incidents], access["incident_ids"])
         self.assertEqual(incidents[0].state, AccessIncident.NEEDS_REVIEW)
+        # Phase 02: one observation row per candidate; the incident's clearance is the last observation's.
+        self.assertEqual(incidents[0].observation_count, 1)
+        self.assertEqual(incidents[0].clearance, incidents[0].evidence["clearance"])
+        observation = incidents[0].observations.get()
+        self.assertEqual((observation.sequence, observation.identity_sha256), (0, candidate["identity_sha256"]))
+        self.assertEqual(observation.evidence_sha256, incidents[0].evidence_sha256)
         refs = incidents[0].evidence["refs"]
         self.assertEqual(refs["model_version_id"], str(self.model.id))
         self.assertEqual(refs["frame_policy"], "recorded_full")
@@ -253,6 +259,9 @@ class VehicleAccessExecutionTests(InferenceBase):
         again = executions.run_execution(OperationExecution.objects.get(pk=first.pk), "worker-b")
         self.assertEqual(again.status, "succeeded", again.error)
         self.assertEqual(list(AccessIncident.objects.order_by("id").values_list("id", "identity_sha256")), before)
+        self.assertEqual(
+            AccessIncidentObservation.objects.filter(execution=first).count(), again.result["access"]["candidate_count"]
+        )
 
 
 @skipUnless(REQUIRE_FFMPEG, "ffmpeg and ffprobe required for execution tests")

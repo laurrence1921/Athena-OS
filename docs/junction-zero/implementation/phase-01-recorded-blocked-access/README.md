@@ -83,6 +83,7 @@ For each candidate, the operator sees these items:
 The incident states are `needs_review`, `confirmed`, `dismissed`, and `closed`.
 A dismissal needs a reason.
 A closure needs a time at or after the observed clearance, within the observed part of the recording.
+Phase 02 adds the monitoring and clearance-pending states between confirmation and closure.
 
 API: `api/access-incidents`, `api/access-incidents/<id>`, and `api/access-incidents/<id>/actions`.
 

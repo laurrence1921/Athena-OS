@@ -548,6 +548,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "api/access-incidents": {},
         "api/access-incidents/<uuid:incident_id>": {},
         "api/access-incidents/<uuid:incident_id>/actions": {"POST": LABEL},
+        "api/access-incidents/<uuid:incident_id>/reproduce": {},
         "inspect/new": {},
         "inspections": {},
         "inspections/<uuid:inspection_id>": {},

@@ -1829,7 +1829,13 @@ class AccessIncident(_GuardedModel):
     decision is written to the append-only :class:`AccessIncidentAction` history.
 
     Identity is scoped to one execution: the same stop seen by two executions of the same
-    recording is two incidents (merging across executions is later work).
+    recording is two incidents; they are never merged.
+
+    Phase 02: repeated stops in one execution, with no observed clearance between them, are one
+    incident with several :class:`AccessIncidentObservation` rows. The detector facts above
+    describe the FIRST observation; ``clearance`` is the clearance of the LAST observation and
+    ``observation_count`` the number of observations. ``assignee`` and ``acknowledged_*`` are the
+    current operator annotations; their history is in the actions.
     """
 
     KIND_BLOCKED_ACCESS = "blocked_access"
@@ -1837,12 +1843,17 @@ class AccessIncident(_GuardedModel):
     SUFFICIENT, INSUFFICIENT = "sufficient", "insufficient"
     EVIDENCE_CHOICES = [(SUFFICIENT, "Sufficient"), (INSUFFICIENT, "Insufficient")]
     NEEDS_REVIEW, CONFIRMED, DISMISSED, CLOSED = "needs_review", "confirmed", "dismissed", "closed"
+    MONITORING, CLEARANCE_PENDING = "monitoring", "clearance_pending"
     STATE_CHOICES = [
         (NEEDS_REVIEW, "Needs review"),
         (CONFIRMED, "Confirmed"),
+        (MONITORING, "Monitoring"),
+        (CLEARANCE_PENDING, "Clearance pending"),
         (DISMISSED, "Dismissed"),
         (CLOSED, "Closed"),
     ]
+    OPEN_STATES = (NEEDS_REVIEW, CONFIRMED, MONITORING, CLEARANCE_PENDING)
+    TERMINAL_STATES = (DISMISSED, CLOSED)
 
     IMMUTABLE_FIELDS = (
         "operation",
@@ -1861,6 +1872,8 @@ class AccessIncident(_GuardedModel):
         "last_observed_pts",
         "evidence",
         "evidence_sha256",
+        "clearance",
+        "observation_count",
         "created_at",
     )
 
@@ -1885,8 +1898,19 @@ class AccessIncident(_GuardedModel):
     # The full validated candidate exactly as the detector run produced it, and its canonical digest.
     evidence = models.JSONField()
     evidence_sha256 = models.CharField(max_length=64)
-    state = models.CharField(max_length=16, choices=STATE_CHOICES, default=NEEDS_REVIEW)
+    # The clearance block of the group's LAST observation (null only on rows written before phase 02).
+    clearance = models.JSONField(null=True, blank=True)
+    observation_count = models.PositiveIntegerField(default=1)
+    state = models.CharField(max_length=24, choices=STATE_CHOICES, default=NEEDS_REVIEW)
     revision = models.PositiveIntegerField(default=1)
+    # Current operator annotations (their history is in AccessIncidentAction).
+    assignee = models.CharField(max_length=120, blank=True, default="")
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Server time of the latest history entry.
+    last_action_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -1895,11 +1919,23 @@ class AccessIncident(_GuardedModel):
         constraints = (
             models.UniqueConstraint(fields=("execution", "identity_sha256"), name="accessincident_unique_identity"),
             models.CheckConstraint(
-                condition=Q(state__in=("needs_review", "confirmed", "dismissed", "closed")),
+                condition=Q(
+                    state__in=("needs_review", "confirmed", "monitoring", "clearance_pending", "dismissed", "closed")
+                ),
                 name="accessincident_known_state",
             ),
         )
-        indexes = (models.Index(fields=("operation", "state")),)
+        indexes = (models.Index(fields=("operation", "state")), models.Index(fields=("recording", "state")))
+
+    @property
+    def is_open(self) -> bool:
+        return self.state in self.OPEN_STATES
+
+    def current_clearance(self) -> dict:
+        """The clearance the operator decides against: the last observation's, else the evidence's."""
+        if isinstance(self.clearance, dict):
+            return self.clearance
+        return (self.evidence or {}).get("clearance") or {}
 
     def __str__(self) -> str:
         return f"{self.kind}:{self.state}:{self.identity_sha256[:12]}"
@@ -1910,22 +1946,34 @@ class AccessIncidentAction(_AppendOnlyModel):
 
     ``acted_at`` is server time of the decision; ``source_pts`` is the recording source time the
     person said they reviewed (null when not given). The two clocks are never mixed.
-    ``actor`` is null only for the ``recorded`` entry written by the detector run.
+    ``actor`` is null only for system entries: ``recorded`` (the detector run) and
+    ``media_expired`` (the retention command).
     """
 
     RECORDED, CONFIRM, DISMISS, CONFIRM_CLEARANCE = "recorded", "confirm", "dismiss", "confirm_clearance"
+    KEEP_IN_REVIEW, RECORD_RESPONSE = "keep_in_review", "record_response"
+    MARK_CLEARANCE_PENDING, RESUME_MONITORING = "mark_clearance_pending", "resume_monitoring"
+    ACKNOWLEDGE, ASSIGN, NOTE, MEDIA_EXPIRED = "acknowledge", "assign", "note", "media_expired"
     ACTION_CHOICES = [
         (RECORDED, "Recorded by detector run"),
         (CONFIRM, "Confirmed"),
         (DISMISS, "Dismissed"),
+        (KEEP_IN_REVIEW, "Kept in review"),
+        (RECORD_RESPONSE, "Response recorded"),
+        (MARK_CLEARANCE_PENDING, "Marked clearance pending"),
+        (RESUME_MONITORING, "Monitoring resumed"),
         (CONFIRM_CLEARANCE, "Clearance confirmed"),
+        (ACKNOWLEDGE, "Acknowledged"),
+        (ASSIGN, "Assignment changed"),
+        (NOTE, "Note added"),
+        (MEDIA_EXPIRED, "Recording file removed under retention"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     incident = models.ForeignKey(AccessIncident, on_delete=models.PROTECT, related_name="actions")
     action = models.CharField(max_length=32, choices=ACTION_CHOICES)
-    from_state = models.CharField(max_length=16, blank=True, default="")
-    to_state = models.CharField(max_length=16)
+    from_state = models.CharField(max_length=24, blank=True, default="")
+    to_state = models.CharField(max_length=24)
     # The incident revision this entry produced.
     revision = models.PositiveIntegerField()
     actor = models.ForeignKey(
@@ -1944,3 +1992,36 @@ class AccessIncidentAction(_AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.incident_id}:{self.revision}:{self.action}"
+
+
+class AccessIncidentObservation(_AppendOnlyModel):
+    """One detector candidate grouped into an incident (Junction Zero phase 02). Written once, never changed.
+
+    ``sequence`` is 0 for the candidate that opened the incident. ``evidence`` is the full validated
+    candidate and ``evidence_sha256`` its canonical digest; ``(execution, identity_sha256)`` is unique,
+    so the same candidate is never recorded twice.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    incident = models.ForeignKey(AccessIncident, on_delete=models.PROTECT, related_name="observations")
+    execution = models.ForeignKey(OperationExecution, on_delete=models.PROTECT, related_name="+")
+    identity_sha256 = models.CharField(max_length=64)
+    sequence = models.PositiveIntegerField()
+    evidence = models.JSONField()
+    evidence_sha256 = models.CharField(max_length=64)
+    stopped_since_pts = models.FloatField()
+    candidate_pts = models.FloatField()
+    last_observed_pts = models.FloatField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("incident", "sequence")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("execution", "identity_sha256"), name="accessincidentobservation_unique_identity"
+            ),
+            models.UniqueConstraint(fields=("incident", "sequence"), name="accessincidentobservation_unique_sequence"),
+        )
+
+    def __str__(self) -> str:
+        return f"{self.incident_id}:{self.sequence}"
