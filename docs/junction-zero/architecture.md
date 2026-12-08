@@ -1,6 +1,8 @@
 # Junction Zero architecture
 
-This is the **proposed complete architecture**, grounded in Athena's existing source. The implementation phases have not been built. The console currently runs locally; that is not evidence of a working traffic detector.
+This diagram shows the complete proposed system.
+The phase plans are not implemented.
+The local console runs, but vehicle detection has not been demonstrated in this workspace.
 
 ## Complete system
 
@@ -79,34 +81,69 @@ flowchart TB
     L -. Reviewed corrections only .-> S
 ```
 
-Dismissal and confirmed clearance are distinct terminal outcomes; both retain attributed action history and evidence. A new observation can continue monitoring or open a new incident episode under explicit grouping rules. Recorded playback never implies a live camera service.
+Dismissal and confirmed clearance are different final results.
+Both results keep the evidence and operator action history.
+Grouping rules determine whether a later observation continues an incident or starts a new incident.
+Recorded playback is not a live camera service.
 
-## What Athena already supplies
+## Existing components and new work
 
-| Boundary | Existing foundation | Junction Zero work |
+| System part | Existing Athena components | Junction Zero work |
 | --- | --- | --- |
-| Sources | Private recording imports, checksums and source timelines | Select and label useful traffic footage; align multiple camera clocks |
-| Processing | Durable executions, compatible detector path and per-camera tracking | Vehicle recipe/model, protected-access rules, mapping, reconciliation and conflict estimation |
-| Evidence | Version pins, replay surfaces, execution results and crossing ledger | Incident evidence schema, action history, grouping and clearance transitions |
-| Interface | Django shell, design tokens, shared controls and Three.js preview | Isometric junction, observation snapshots and connected incident/evidence panels |
-| Model lifecycle | Reviewed data, snapshots, training, evaluation and model approval | Representative vehicle data and validated binding to the new operation recipe |
+| Sources | Private recordings, checksums, source timelines | Select traffic footage and align camera clocks |
+| Processing | Recoverable jobs, detector execution, tracking within one camera | Add a vehicle recipe, access rules, mapping, camera matching, and conflict estimates |
+| Evidence | Version references, replay tools, execution results, crossing ledger | Add incident records, action history, grouping, and clearance states |
+| Interface | Django page layout, design tokens, controls, Three.js preview | Add the isometric junction and connected evidence panels |
+| Models | Reviewed data, dataset versions, training, evaluation, approval | Add representative vehicle data and a compatible model binding |
 
-## Runtime and data boundaries
+## Runtime components
 
-The Django web process authenticates requests, validates configuration, queues work, and serves scene/evidence/incident APIs. Background workers perform decoding, model execution and rule evaluation. SQLite and private local media storage are sufficient for the initial local prototype; later deployment storage choices are separate decisions.
+The Django web process checks user identity, permissions, and configuration.
+It queues work and serves the scene, evidence, and incident APIs.
+Background workers decode video, run models, and evaluate rules.
+The first local prototype uses SQLite and private local media storage.
+A later deployment can select different storage.
 
-Runs pin the recording, model, geometry and rules; mapped runs also pin calibration and time alignment. Observation records retain source/run/session/track identifiers, source time, image coordinates, quality and provenance. Mapped records add road coordinates and common time. Incident actions use operator action time and attribution. Scene snapshots are derived views of this persisted evidence.
+## Data records
 
-The browser renders a prepared road scene in orthographic isometric projection and exposes the same incident information through text and footage panels. It does not determine hazards. Camera pose, zoom, and rendering frame rate cannot alter rule results. Early phase 00 fixtures remain labelled until mapped observations replace them.
+Each execution stores exact references to the recording, model, geometry, and rules.
+A mapped execution also stores the calibration and clock-alignment versions.
 
-Feedback enters a reviewable dataset candidate. Training and evaluation produce a candidate model, and explicit human approval is required before a new binding uses it. Operator review never silently retrains or replaces the active model.
+Each observation retains these values:
 
-## Phase ownership
+- Source, execution, session, and track identifiers.
+- Source time and image coordinates.
+- Data quality and source records.
 
-- **00:** Athena-compatible isometric scene, controls and illustrative data boundary.
-- **01:** One-camera vehicle inference, protected access checks, evidence and minimal review/clearance.
-- **02:** Durable incident grouping, response actions, permission checks and history.
-- **03:** Road-plane calibration, common time, multi-camera reconciliation and connected scene snapshots.
-- **04:** Explainable trajectory/conflict estimates using that shared view and incident workflow.
+A mapped observation also contains road coordinates and common time.
+An operator action contains its action time and operator identity.
+The scene snapshot comes from these stored records.
 
-See the [phase index](implementation/README.md) and [design requirements](implementation/design-requirements.md) for tasks and acceptance gates. The proposed 5G gateway concerns future camera connectivity; recorded inputs do not validate its performance.
+## Display
+
+The browser displays a prepared road scene with isometric orthographic projection.
+Text and footage panels provide the same incident information.
+The browser does not determine hazards.
+View position, zoom, and display frame rate cannot change rule results.
+Phase 00 example data remains identified until mapped observations replace it.
+
+## Model review
+
+Operator corrections enter a dataset for review.
+Training and evaluation produce a model candidate.
+A person must approve the candidate before a new model binding can use it.
+An operator decision does not automatically train or replace the active model.
+
+## Phase responsibilities
+
+| Phase | Responsibility |
+| --- | --- |
+| 00 | Isometric scene, controls, and identified example data |
+| 01 | One-camera vehicle detection, access checks, evidence, review, and clearance |
+| 02 | Incident grouping, response actions, permissions, and history |
+| 03 | Road calibration, common time, camera matching, and connected scene data |
+| 04 | Estimated paths and possible conflicts in the existing incident process |
+
+See the [phase index](implementation/README.md) and [design requirements](implementation/design-requirements.md).
+The proposed 5G gateway concerns future camera connections.
+Recorded inputs do not measure 5G performance.

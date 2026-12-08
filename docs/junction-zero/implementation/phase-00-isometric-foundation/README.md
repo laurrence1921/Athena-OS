@@ -1,40 +1,75 @@
 # Phase 00 — Isometric visual foundation
 
-Status: planned. Dependencies: the local console. This phase establishes the display before real camera mapping and follows the [shared design requirements](../design-requirements.md).
+**Status:** planned.
+**Required input:** the local console.
 
-## Outcome
+This phase creates the display before camera mapping is available.
+Use the [shared Athena design requirements](../design-requirements.md).
 
-A prepared hospital-access junction scene opens inside Athena with an isometric default. Operators can understand the road, protected access area, camera locations, and vehicle/incident symbols. Initial example vehicles are explicitly illustrative.
+## Result
 
-## Implementation tasks
+A prepared hospital-access junction opens inside Athena with an isometric default.
+The view shows roads, protected access, camera locations, vehicle markers, and incident markers.
+The first vehicle positions use identified example data.
 
-1. Inspect the existing operations page, Three.js viewer source and bundled asset pipeline. Add a Junction Zero template/route using Athena's base shell; keep the existing generic model preview available.
-2. Build a small prepared junction from simple road, kerb, entrance and zone geometry. Define ground-plane axes and units explicitly; use a fixture layout until a real site layout is available.
-3. Use an orthographic camera at the agreed isometric orientation. Implement aspect-aware resize, zoom, useful pan, and a deterministic Reset view.
-4. Define a scene input structure for layout, time, source state, vehicle markers, zones, incidents and optional projected paths. Include schema version and data origin. Begin with a clearly labelled fixture provider.
-5. Add selection and a linked text panel for vehicles, zones and incident examples. Give the same information without relying on colour or canvas interaction.
-6. Apply Athena tokens to the scene and controls, respond to theme changes, and show unavailable/loading/empty states. Add WebGL failure handling.
-7. Build the viewer through the existing local npm/esbuild toolchain. Keep source modules maintainable; do not hand-edit a generated bundle.
+## Implementation procedure
 
-## Likely integration points
+1. Inspect the operations page, Three.js viewer, and asset build process.
+2. Add a Junction Zero page with Athena's existing layout.
+3. Keep the generic local-model preview available.
+4. Build the prepared scene from road, curb, entrance, and zone geometry.
+5. Define the ground-plane axes and units.
+6. Use an identified example layout until the site layout is available.
+7. Configure the orthographic camera with the agreed isometric orientation.
+8. Add resize handling that preserves the aspect ratio.
+9. Add zoom, useful pan, and repeatable **Reset view** controls.
+10. Define the scene input structure.
+11. Include layout, time, source state, vehicles, zones, incidents, and optional estimated paths.
+12. Include the schema version and data origin.
+13. Connect an example-data provider with a visible label.
+14. Add object selection through the scene and a linked text list.
+15. Provide the same information without color or canvas interaction.
+16. Apply Athena tokens to the scene and controls.
+17. Add theme updates and unavailable, loading, and empty states.
+18. Add a usable response to WebGL failure.
+19. Build the viewer with the existing npm/esbuild process.
 
-- `web/scripts/twin-viewer/viewer.js` and its package/build configuration: existing Three.js and bundling pattern.
-- `web/projects/templates/projects/app_base.html`, `operations.html` and `_sidebar.html`: shell and navigation patterns.
-- `web/projects/urls.py`: route registration; a small feature view module may be introduced.
-- `web/projects/static/projects/tokens.css` and `app.css`: existing visual baseline.
+Edit the source modules rather than the generated bundle.
+Keep the junction renderer separate from the generic model preview where this reduces shared dependencies.
 
-Paths above are existing reference points, not an instruction to put all new behavior in those files. Keep the junction renderer separate from the generic local-model preview where that reduces coupling.
+## Existing code references
 
-## Verification and completion gate
+| File | Existing function |
+| --- | --- |
+| `web/scripts/twin-viewer/viewer.js` | Three.js viewer and related build configuration |
+| `web/projects/templates/projects/app_base.html` | Page layout |
+| `web/projects/templates/projects/operations.html` | Operations page patterns |
+| `web/projects/templates/projects/_sidebar.html` | Navigation |
+| `web/projects/urls.py` | Route registration |
+| `web/projects/static/projects/tokens.css` | Design tokens |
+| `web/projects/static/projects/app.css` | Shared styles |
 
-- Initial load and Reset view use orthographic isometric projection; equal-size markers at different depths render at equal scale.
-- Resize preserves geometry proportions and usable framing. Zoom/pan/reset work with accessible controls.
-- The real page renders in both themes at desktop and narrow widths without horizontal page overflow or JavaScript errors.
-- Selection works through the text list; WebGL failure leaves useful fallback content.
-- The page identifies the fixture as illustrative and makes no connected-camera claim.
+New feature modules can use separate files.
+These references do not require all new code to enter existing files.
 
-Capture the resulting interface for review. This gate validates the display, not vehicle inference or calibration.
+## Completion checks
 
-## Next handoff
+- Initial load and reset use orthographic isometric projection.
+- Equal-size markers at different depths have the same projected scale.
+- Resize preserves object proportions and useful framing.
+- Zoom, pan, and reset have accessible controls.
+- The page works in both themes at desktop and narrow widths.
+- The page has no horizontal overflow or JavaScript errors.
+- The text list supports selection.
+- WebGL failure leaves useful text and evidence content.
+- The view identifies example data without a connected-camera claim.
 
-Phase 01 supplies real image-coordinate observations and evidence. Phase 03 supplies calibrated road-coordinate positions. The scene data boundary should accommodate both without presenting unmapped detections as calibrated positions.
+Capture the interface for review.
+These checks validate the display, not detection or calibration.
+
+## Output for later phases
+
+Phase 01 supplies observations in image coordinates and their evidence.
+Phase 03 supplies calibrated positions in road coordinates.
+The scene interface must keep these coordinate types distinct.
+It must not present an unmapped detection as a calibrated position.

@@ -1,28 +1,61 @@
-# Junction Zero: building on Athena-OS
+# Junction Zero with Athena-OS
 
-Junction Zero is a hackathon prototype for **Safer Urban Mobility and Incident Detection**. It uses recorded camera footage of a hospital access junction to identify blocked critical access and, in a later stage, estimate possible conflicts between vehicle paths. Operators review the evidence, record a response, and confirm clearance.
+Junction Zero is a hackathon prototype for **Safer Urban Mobility and Incident Detection**.
+It uses recorded camera footage of a hospital access junction.
+The first function detects vehicles that block protected access.
+A later function estimates possible conflicts between vehicle paths.
+An operator reviews the evidence, records a response, and confirms clearance.
 
-**Athena-OS provides a foundation, but does not implement this complete workflow.** Its recorded-video, geometry, model, worker, and evidence components can be extended. Junction Zero needs vehicle-specific configuration, incident rules, an operator incident workflow, and a connected junction view.
+Athena-OS supplies useful components for this work.
+These components include video storage, geometry, models, workers, and review tools.
+Junction Zero needs new vehicle settings, incident rules, incident records, and a connected junction view.
+The complete Junction Zero system is not available yet.
 
 ## Documents
 
-- [Integration and build sequence](integration.md): workflow mapping, architecture, extension points, and demo acceptance criteria.
-- [Implementation plans](implementation/README.md): one folder per phase, dependencies, tasks, and completion gates.
-- [Architecture diagram](architecture.md): the complete proposed system, evidence flow, and human review loop.
-- [Local development with uv](local-development.md): isolated packages and data, startup, and current runtime limits.
+- [Integration plan](integration.md): existing components and required changes.
+- [Phase plans](implementation/README.md): tasks, required inputs, and completion checks for each phase.
+- [Architecture diagram](architecture.md): system components and data flow.
+- [Local development](local-development.md): installation and startup with uv.
+- [Writing guide and terms](writing-guide.md): language rules and technical terms for these documents.
 
-## Scope and evidence
+## Source and status
 
-This assessment is based on source inspection of Athena-OS **1.13.0**, at base commit `1f537917edb96501c027a0c4e0f9543dad23de13`, on 8 December 2026. The existing planning chat is titled **Junction Zero — Hackathon Planning**. Proposed behavior below is not an implemented capability or a measured accuracy claim.
+The source review used Athena-OS **1.13.0** on 8 December 2026.
+The base commit is `1f537917edb96501c027a0c4e0f9543dad23de13`.
+The planning chat is **Junction Zero — Hackathon Planning**.
+The plans describe proposed functions.
+They do not prove that those functions work or that a model is accurate.
 
-The planned demonstration is a van blocking hospital access, an approaching vehicle producing a possible-conflict warning, operator review, and eventual clearance. The first implementation milestone narrows that story to one recorded camera and blocked access. Multiple cameras, the shared 3D junction, and conflict estimation remain later milestones within the intended project.
+## Demonstration
 
-The shared junction view defaults to **isometric orthographic projection**. Junction Zero follows Athena's existing shell, navigation, components, typography, semantic tokens, and light/dark themes. An early visual scaffold precedes the detection milestones; illustrative positions remain clearly labelled until real mapping is connected.
+The planned demonstration has five events:
 
-SUMO and hypothetical response simulation are outside the prototype scope. The proposed 5G role is camera connectivity where wired access is impractical; a recorded-video demo does not validate 5G performance.
+1. A van blocks hospital access.
+2. Another vehicle approaches the van.
+3. The system reports a possible conflict.
+4. An operator reviews the evidence and records a response.
+5. The operator confirms clearance after conditions change.
 
-## Current workspace
+The first detection phase uses one recorded camera to detect blocked access.
+Later phases add shared camera mapping and conflict estimates.
+An earlier display phase provides a junction view with example data.
+The display must identify this example data.
 
-The parent hackathon workspace contains the Athena checkout and a separate local data directory. Additional project files can be siblings of the checkout. These documents live inside Athena so they can be versioned on a dedicated branch in the fork.
+The default junction view uses **isometric orthographic projection**.
+All screens use the existing Athena design.
+This includes the page layout, navigation, controls, fonts, colors, and light and dark themes.
 
-Only the local console has been started and health-checked. Vehicle inference, incident rules, multi-camera mapping, and operator response have not been demonstrated in this workspace.
+SUMO and simulations of alternative responses are outside the prototype scope.
+A proposed 5G connection could connect cameras where cables are not practical.
+A recorded-video demonstration does not measure 5G performance.
+
+## Workspace
+
+The parent workspace contains the Athena checkout and a separate data folder.
+Other hackathon files can use separate folders beside the checkout.
+These documents are inside the Athena checkout on a separate Git branch.
+Work remains local until the user requests otherwise.
+
+The local console passed its health checks.
+Vehicle detection, incident processing, shared camera mapping, and operator response have not been demonstrated in this workspace.

@@ -1,35 +1,84 @@
 # Phase 02 — Incident operations and evidence
 
-Status: planned. Dependency: the working phase 01 candidate/review loop. Follow [Athena design requirements](../design-requirements.md).
+**Status:** planned.
+**Required input:** the working candidate, review, and clearance process from phase 01.
 
-## Outcome
+Use the [Athena design requirements](../design-requirements.md).
 
-Repeated observations form a coherent incident with durable evidence, operator decisions, response actions and confirmed clearance. The incident history remains understandable after reload, retries and replay.
+## Result
 
-## Implementation tasks
+Repeated observations form one incident with stored evidence, operator decisions, response actions, and confirmed clearance.
+The history remains available after reload, retries, and replay.
 
-1. Formalize the minimal phase 01 incident model. Keep its current state separate from an append-only action history. Use a dedicated incident/action schema unless a deliberate, compatible ledger extension is justified; the existing ledger validates crossing event kinds.
-2. Define server-validated transitions: needs review to confirmed or dismissed; confirmed to monitoring after response; monitoring to clearance pending on fresh evidence; clearance pending to closed after operator confirmation, or back to monitoring if obstruction persists. An uncertain review stays open.
-3. Record acknowledgement, assignment, response notes and review decisions as attributed actions. Store operator action time separately from source recording time.
-4. Group repeated observations within the same active episode using source/run, zone, rule and temporal continuity. Keep replay runs separate; document how a later new episode opens after closure.
-5. Add authenticated, owner/site-scoped APIs and check permissions on every mutation. Reuse Athena's permission helpers while explicitly enforcing private operation scope.
-6. Build the incident list/detail and evidence timeline using Athena components. Link scene selection, source footage and response controls. Preserve seek position and show missing/deleted evidence explicitly.
-7. Make rule outputs, manual labels and operator decisions distinguishable. Preserve immutable version references, protect active evidence from accidental cleanup, and define the lifecycle of retained media.
-8. Persist enough detector/rule output to rerun comparisons, without treating a new execution as the same incident automatically.
+## Implementation procedure
 
-## Likely integration points
+1. Extend the initial phase 01 incident model.
+2. Store the current incident state separately from the action history.
+3. Use separate incident and action records unless a compatible ledger extension has a clear benefit.
+4. Validate incident state changes on the server.
+5. Record acknowledgment, assignment, response notes, and decisions with the operator identity.
+6. Store action time separately from recording source time.
+7. Group repeated observations by source, execution, zone, rule, and time continuity.
+8. Keep separate replay executions identifiable.
+9. Define when a new event starts another incident after closure.
+10. Require authentication for incident APIs.
+11. Check permissions on every data change.
+12. Limit access to the permitted owner and site.
+13. Enforce private operation access through Athena's permission helpers.
+14. Build the incident list, detail panel, and evidence timeline with Athena components.
+15. Connect scene selection, source footage, and response controls.
+16. Preserve the selected playback time.
+17. Show an explicit message when evidence is missing or deleted.
+18. Distinguish rule results, manual labels, and operator decisions.
+19. Keep exact references to configuration and model versions.
+20. Protect active evidence from accidental cleanup.
+21. Define retention rules for stored media.
+22. Store enough detector and rule output to repeat the evaluation.
 
-`web/projects/models.py` and migrations for incident/action persistence; `operations/ledger.py` as an existing event-contract reference; `operation_views.py`, `execution_views.py` and permission helpers for scope; the replay surface and new feature-local incident views/templates for the UI.
+The existing ledger accepts crossing events.
+An obstruction needs an appropriate incident record or a deliberate ledger extension.
+A new execution does not automatically identify the same real incident.
 
-## Verification and completion gate
+## Proposed state changes
 
-- Illegal transitions, unauthorized actions and cross-owner incident access are rejected server-side.
-- Repeated detections and worker retries do not duplicate the same active incident or action. Replay runs remain distinguishable.
-- Concurrent decisions cannot silently overwrite one another; the displayed state agrees with persisted history.
-- A closed incident retains its evidence and attributed timeline after restart. Missing media produces an explicit explanation.
-- A lost feed or track cannot produce confirmed clearance. An uncertain decision leaves review possible.
-- Run the full obstruction-to-response-to-clearance scenario through the actual browser and API in both themes, including keyboard selection and narrow layouts.
+| Current state | Required condition or action | Next state |
+| --- | --- | --- |
+| Needs review | Operator confirms the evidence | Confirmed |
+| Needs review | Operator dismisses the candidate with a reason | Dismissed |
+| Needs review | Evidence remains uncertain | Needs review |
+| Confirmed | Operator records a response | Monitoring |
+| Monitoring | Current evidence indicates possible clearance | Clearance pending |
+| Clearance pending | Operator confirms clearance | Closed |
+| Clearance pending | Obstruction continues or clearance is uncertain | Monitoring |
 
-## Handoff
+Acknowledgment and assignment remain recorded actions.
+The history keeps previous actions when the current state changes.
 
-Phase 03 attaches mapped positions and reconciled observations to the existing incident evidence. Phase 04 introduces a second rule type without creating a separate operator workflow.
+## Existing code references
+
+| Files | Function |
+| --- | --- |
+| `web/projects/models.py` and migrations | Stored incident and action records |
+| `web/projects/operations/ledger.py` | Existing crossing-event contract |
+| `web/projects/operation_views.py`, `execution_views.py`, and permission helpers | API and access patterns |
+| Replay component and new incident views | Evidence playback and operator interface |
+
+## Completion checks
+
+- The server rejects invalid state changes and unauthorized actions.
+- Users cannot access another owner's private incidents.
+- Repeated detections and worker retries do not duplicate active incidents or actions.
+- Separate replay runs remain identifiable.
+- Concurrent decisions cannot silently overwrite each other.
+- The displayed state agrees with the stored history.
+- A closed incident retains evidence, operator identities, and timestamps after restart.
+- Missing media produces an explicit message.
+- A lost feed or track cannot confirm clearance.
+- Uncertain evidence remains available for review.
+- The complete response and clearance process works through the actual browser and API.
+- Both themes, keyboard selection, and narrow screens remain usable.
+
+## Output for later phases
+
+Phase 03 adds mapped positions and matched camera observations to the evidence.
+Phase 04 adds a conflict rule to the same incident process.

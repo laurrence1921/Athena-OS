@@ -2,26 +2,39 @@
 
 ## Decision
 
-Extend Athena's existing Django application and recorded-video operations path for the first milestone. Reuse its authentication, private recording storage, versioned geometry and model bindings, job lifecycle, and review tools. Add a Junction Zero workflow for traffic incidents.
+Use the existing Athena Django application for the first detection phase.
+Reuse its sign-in controls, private video storage, geometry versions, model bindings, job records, and review tools.
+Add a Junction Zero process for traffic incidents.
 
-This is a proposed architecture, not a completed integration. A separate FastAPI service and React application were suggested in the planning brief; neither is required to start from Athena. Keep detection and incident logic in modules with explicit inputs and outputs so a separate service or richer frontend can be introduced if the demo needs it.
+The earlier brief proposed a separate FastAPI service and React application.
+The initial Athena extension does not need these components.
+Keep detection rules and incident rules in separate modules with defined inputs and outputs.
+These interfaces permit a separate service or interface later.
 
-**Agreed presentation decisions:** the shared junction defaults to an isometric orthographic view, and every screen follows Athena's existing design. See the [phase plans](implementation/README.md), [design requirements](implementation/design-requirements.md), and [complete architecture diagram](architecture.md).
+The default junction view uses isometric orthographic projection.
+Every screen follows the existing Athena design.
 
-## Workflow fit
+See the [phase plans](implementation/README.md), [design requirements](implementation/design-requirements.md), and [architecture diagram](architecture.md).
+Technical terms have definitions in the [writing guide](writing-guide.md).
 
-| Junction Zero step | Existing Athena foundation | Required extension |
+## Existing components and required changes
+
+| Function | Existing Athena component | Required change |
 | --- | --- | --- |
-| Configure a junction and camera | Sites, sources, recorded MP4 imports, source views, versioned counting lines and four-corner bays | Protected access zones, junction configuration, and suitable vehicle rules |
-| Detect vehicles | Recorded-frame detector adapter, approved model bindings, artifact checksum and label checks | Vehicle recipe and model integration; the current operation recipe accepts `people_counting` with `person` labels |
-| Track movement | Deterministic association using motion-compensated overlap, scoped to one camera/session | Evaluate vehicle tracking on the chosen footage; replace or extend association if needed |
-| Map into a shared junction | Image coordinates and a local linear scale reference | Perspective mapping to a road plane, timestamp alignment, and reconciliation of overlapping camera observations |
-| Detect blocked access | Vehicle-to-bay matching, temporal occupancy, and explicit unknown/stale states | Protected-zone obstruction rules, stopping duration, visibility checks, and incident grouping |
-| Estimate possible conflicts | Timestamped per-track observations | Road-coordinate motion estimates, projected paths, conflict criteria, and uncertainty handling |
-| Alert and review evidence | Execution results, replay diagnosis, reviewed learning examples, and an append-only crossing ledger | Incident records, evidence links, acknowledgement, dismissal, response actions, and clearance review |
-| Show the junction | Illustrative 3D scene and browser-local model viewer | Feed observed positions, zones, incident markers, and separately styled projections into the view |
+| Configure a junction | Sites, sources, MP4 imports, source views, counting lines, four-corner bays | Add protected zones and vehicle rules |
+| Detect vehicles | Recorded-frame inference, model bindings, artifact and label checks | Add a vehicle recipe and a compatible model |
+| Track vehicles | Repeatable matching within one camera session | Evaluate vehicle tracking on the selected footage |
+| Map camera observations | Image coordinates and a local scale reference | Add road-plane mapping, common time, and matching between cameras |
+| Detect blocked access | Vehicle-to-bay matching and occupancy states | Add stop duration, visibility checks, and protected-access rules |
+| Estimate conflicts | Track observations with timestamps | Add path estimates, conflict rules, and uncertainty |
+| Review incidents | Execution results, replay tools, reviewed examples, crossing ledger | Add incident records, response actions, and clearance checks |
+| Display the junction | Example 3D scene and local model viewer | Connect positions, zones, incidents, and estimated paths |
 
-## Proposed execution flow
+The current operation adapter accepts only the `people_counting` recipe.
+That recipe requires the `person` label.
+Vehicle detection needs changes to this contract.
+
+## Proposed data flow
 
 ```mermaid
 flowchart TD
@@ -42,71 +55,153 @@ flowchart TD
     M --> N[Operator confirms closure]
 ```
 
-The first milestone follows the protected-zone branch. The later shared-junction branch adds conflict estimates. Detection results, operator decisions, and reference annotations remain distinguishable throughout.
+The first detection phase uses the protected-zone branch.
+Later phases add shared mapping and conflict estimates.
+Detector results, reference labels, and operator decisions remain separate.
 
-## Implementation boundaries
+## Required implementation changes
 
 ### Vehicle recipe and inference
 
-The current [operation detector adapter](../../web/projects/operations/inference.py) supports only `people_counting`; [RecipeVersion](../../web/projects/models.py) also restricts supported recipe keys. Extending the demo requires tracing recipe creation, validation, model binding, and execution together. Selecting a model with vehicle classes alone does not create a vehicle operation.
+The [operation detector adapter](../../web/projects/operations/inference.py) supports only `people_counting`.
+The [RecipeVersion model](../../web/projects/models.py) also limits the recipe keys.
+The new recipe needs changes to creation, validation, model binding, configuration, and execution.
+A model with vehicle labels alone does not create a vehicle operation.
 
-The recorded execution path already runs actual model inference when a compatible model is bound, then tracks detections and derives crossing episodes. Without a model binding, it can compare reference events with themselves. That reference replay is useful for exercising plumbing, but must never be presented as successful incident detection. See [execution orchestration](../../web/projects/operations/executions.py).
+The [execution module](../../web/projects/operations/executions.py) can run a bound model on recorded frames.
+It then tracks detections and calculates crossing events.
+Without a model binding, it can compare manual reference events with the same reference events.
+This reference replay checks the software connections.
+It does not detect incidents.
 
-Frame policy also matters. The adapter defaults to a small deterministic sample of six frames, and contains an explicit full-recording policy. Sparse sampling can miss a short obstruction or approaching vehicle. Choose and expose the processing policy, preserve source timestamps, and measure gaps before making timing claims. A frame-drop policy in recorded analysis is not proof of a working continuous RTSP service.
+The adapter normally selects six frames.
+It also has a policy for all recorded frames.
+A small sample can miss a short obstruction or an approaching vehicle.
 
-### Protected zones and obstruction rules
+1. Select an explicit frame policy.
+2. Show the selected policy in the result.
+3. Keep the source timestamps.
+4. Measure gaps before you report detection times.
 
-The [parking module](../../web/projects/operations/parking.py) provides vehicle-footprint matching, occupancy confirmation delays, and unknown states for ambiguous or stale evidence. Reuse those primitives where appropriate, but define protected access as a traffic rule rather than treating it as an ordinary parking bay.
+A frame-drop policy for recorded analysis does not provide continuous RTSP execution.
 
-For the first milestone, define a blocked-access candidate from a vehicle occupying a protected zone for a configured duration with sufficient observable evidence. If the UI claims the vehicle is stopped, also establish low motion over time. Distinguish passing traffic, a permitted stop, an obstruction, and an unobservable zone. A missing detection does not prove that access is clear.
+### Protected zones
 
-Thresholds, vehicle labels, zone geometry, and rule versions should be stored with the execution so an alert can be explained and reproduced.
+The [parking module](../../web/projects/operations/parking.py) matches vehicle footprints to bays.
+It also supplies occupancy delays and unknown states for unclear or stale evidence.
+A protected access zone needs its own traffic rule.
+It is not an ordinary parking bay.
 
-### Incident records and operator decisions
+A blocked-access candidate needs sufficient evidence that a vehicle occupies a protected zone for a configured duration.
+A claim that the vehicle has stopped also needs a motion measurement over time.
+The rules must distinguish passing traffic, permitted stops, obstructions, and zones with insufficient visibility.
+A missing detection does not prove clearance.
 
-The existing [event ledger](../../web/projects/operations/ledger.py) validates crossing event kinds, and its idempotency scope is one execution. It is not a general incident response system or a mechanism for deduplicating the same incident across replay runs.
+Store the rule thresholds, vehicle labels, zone geometry, and rule versions with the execution.
+These records must support later explanation and replay.
 
-Proposed incident states are **needs review**, **confirmed**, **dismissed**, **monitoring**, **clearance pending**, and **closed**. Acknowledgement and response assignment should be recorded actions with an actor and timestamp. Their exact transition rules remain an implementation decision.
+### Incidents and operator actions
 
-An incident should reference its site, source recordings and time ranges, rule/model versions, protected zone, supporting detections or tracks, and operator actions. Keep operator actions in an append-only history while allowing the incident's current state to change. Decide deliberately whether new detection events extend Athena's ledger or use a separate incident event table; do not put obstruction events into crossing fields.
+The [event ledger](../../web/projects/operations/ledger.py) accepts crossing event types.
+Its duplicate check applies within one execution.
+It does not supply a complete incident process.
+It does not combine the same incident across separate replay runs.
 
-Deduplicate repeated observations of the same active incident, and keep separate replay executions distinguishable. Clearance needs fresh evidence plus operator confirmation; stale footage or a lost track should leave the result uncertain.
+The proposed incident states are:
+
+- Needs review.
+- Confirmed.
+- Dismissed.
+- Monitoring.
+- Clearance pending.
+- Closed.
+
+Acknowledgment and assignment are separate actions.
+Each action needs an operator and a timestamp.
+[Phase 02](implementation/phase-02-incident-operations/README.md) defines the proposed state changes.
+
+Each incident needs references to its site, recordings, source time ranges, protected zone, models, and rules.
+It also needs the supporting detections, tracks, and operator actions.
+The current incident state can change.
+The action history keeps previous entries.
+
+Use a separate incident event table or a compatible extension to the ledger.
+Do not store obstruction events in crossing fields.
+Group repeated observations of one active incident.
+Keep separate replay executions identifiable.
+
+Clearance needs current evidence and operator confirmation.
+Stale footage or a lost track leaves the result uncertain.
 
 ### Shared junction and 3D view
 
-Athena's [calibration module](../../web/projects/calibration.py) explicitly provides a local linear scale approximation, not a perspective homography. Its [tracker](../../web/projects/operations/tracking.py) does not reconcile identities between cameras or sessions.
+The [calibration module](../../web/projects/calibration.py) supplies an approximate local linear scale.
+It does not supply perspective mapping to a road plane.
+The [tracker](../../web/projects/operations/tracking.py) does not match vehicles between cameras or sessions.
 
-For the shared junction, calibrate each fixed camera to a prepared road plane, align recording clocks, and represent the uncertainty of mapped observations. Reconcile overlapping observations before counting them as one vehicle. Keep source references so an operator can return from a mapped position to its footage.
+1. Calibrate each fixed camera against the prepared road plane.
+2. Align the recording clocks.
+3. Record the uncertainty of each mapped observation.
+4. Match overlapping observations before you count them as one vehicle.
+5. Keep references to the source footage.
 
-The 3D junction is a prepared road model populated by camera-derived observations, not a reconstruction made by stitching video. Athena's current viewer is disconnected from observations; attaching telemetry and incident state is new work. Display observed positions and projected paths differently.
+The 3D scene uses a prepared road model.
+Camera observations supply estimated vehicle positions in that model.
+The system does not construct the road model by joining video images.
+The current Athena viewer has no connection to these observations.
 
-Use an orthographic camera at the standard isometric orientation: 45-degree azimuth and approximately 35.264-degree elevation, looking at the junction centre. The initial view and Reset view restore that orientation and framing. Zoom changes the orthographic view extent rather than introducing perspective. Equal-sized objects at different depths retain the same projected size. Camera-to-road calibration remains a separate computation from this display projection.
+The default display uses an orthographic camera.
+Its isometric orientation has a 45-degree azimuth and an elevation of approximately 35.264 degrees.
+The camera points at the junction center.
+Initial load and **Reset view** use this orientation and framing.
+Zoom changes the view area without perspective distortion.
+Equal-size objects keep the same projected size at different depths.
 
-An illustrative isometric scaffold can be built before footage mapping; it must state that its vehicle positions are illustrative. Once real observations are connected, show recorded source time and freshness, retain unknown states, and distinguish observed positions from predicted paths.
+Display projection and camera-to-road calibration are separate calculations.
+An early scene can use example vehicle positions before calibration is available.
+The display must identify these positions as examples.
+
+When recorded observations are available, show their source time and age.
+Keep unknown states visible.
+Use different styles for observed positions and estimated paths.
 
 ### Extension interfaces
 
-The SDK exposes a [ModelAdapter](../../sdk/python/athena_sdk/interfaces/adapter.py) and [DomainPack](../../sdk/python/athena_sdk/interfaces/domain_pack.py). They are useful boundaries for inference and policy outputs, but implementing either interface does not automatically register a Django operation recipe, run the console's detector backend, or create the incident UI. The console training backend registry and the SDK adapter API are separate integration paths.
+The SDK supplies a [ModelAdapter](../../sdk/python/athena_sdk/interfaces/adapter.py) and a [DomainPack](../../sdk/python/athena_sdk/interfaces/domain_pack.py).
+These interfaces define model inputs, findings, policies, and actions.
+They do not register a Django operation recipe or create an incident screen.
+The console backend registry and the SDK adapter API are separate interfaces.
 
 ## Build sequence and acceptance criteria
 
-| Milestone | Deliverable | Evidence required before calling it complete |
+| Phase | Result | Required checks |
 | --- | --- | --- |
-| 0. Isometric visual foundation | Prepared junction scene inside Athena's shell, with zoom, reset, legend, and text alternative | Isometric initial/reset view; both themes and narrow layouts work; illustrative data is labelled; no connected-camera claim |
-| 1. Recorded blocked access | One camera, a vehicle model, protected-zone configuration, obstruction candidate, review, and clearance | A labelled clip with an obstruction plus passing traffic or permitted stopping; alert links to actual model output and source footage; operator can dismiss or confirm and then close after clearance |
-| 2. Reliable incident workflow | Incident grouping, response actions, evidence timeline, and replay evaluation | Repeated frames do not create duplicate active incidents; uncertain visibility stays uncertain; actions and decisions retain attribution and timestamps |
-| 3. Shared junction | Camera-to-road mapping, connected junction view, and overlapping-view reconciliation | Position error measured against reference locations; timing offsets documented; duplicate observations and occlusion tested |
-| 4. Possible conflicts | Projected paths with uncertainty and evidence-backed warnings | Labelled conflict/non-conflict examples; false alarms, misses, and timing evaluated; warnings remain estimates requiring review |
+| 00 | Isometric scene inside Athena | Check initial view, reset, controls, themes, narrow screens, text alternative, and example-data labels |
+| 01 | Recorded blocked-access detection | Check actual model output, source evidence, passing traffic, permitted stops, review, and clearance |
+| 02 | Incident response and history | Check grouping, unknown states, operator identity, timestamps, and response records |
+| 03 | Shared camera mapping | Measure position and clock errors; test overlapping views and occlusion |
+| 04 | Possible-conflict warnings | Measure missed conflicts, false alarms, and warning times; check operator review |
 
-Use representative recorded footage and measure missed incidents, false alarms, alert delay in source time, and visibility/coverage gaps. Later measure mapping error and conflict-warning timing. Keep processing speed separate from incident time in the recording. The local web-server health check is not validation of these milestones.
+Use representative recorded footage for evaluation.
+Measure missed incidents, false alarms, source-time alert delay, and gaps in observation.
+Later phases also measure mapping error and warning time before a possible conflict.
+Processing speed and incident time in the recording are separate measurements.
+A web-server health check does not validate these functions.
 
-## Questions to settle during implementation
+## Inputs to select
 
-- Which recording and camera view are available, and can they support the hospital-access demonstration?
-- Which vehicle detector and labels will be used, and can they run fast enough on the demo machine?
-- What protected-zone geometry, stop duration, and permitted-stop exceptions match the scene?
-- Which prepared junction geometry and camera correspondences are available for connecting the agreed isometric view to real footage?
+Implementation needs the following inputs:
 
-## Source inspection limits
+- A suitable recording and camera view.
+- A vehicle detector with suitable labels and processing speed.
+- Protected-zone geometry and stop-duration thresholds.
+- Rules for permitted stops.
+- Prepared junction geometry and camera reference points.
 
-This document is based on reading the checked-out source, not on running vehicle inference or the repository's test suite. Some overview documentation understates the recorded inference path as a placeholder; the implementation contains real detector and tracking branches alongside the reference replay fallback. Use the selected execution's actual output and provenance to establish which branch ran.
+## Review limits
+
+This assessment comes from source inspection.
+The review did not run vehicle inference or the repository test suite.
+Some overview documents describe recorded execution as a placeholder.
+The source contains both actual detector execution and reference replay.
+Check each execution result and its source records to identify the path that ran.

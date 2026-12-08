@@ -1,34 +1,74 @@
 # Phase 04 — Possible vehicle conflicts
 
-Status: planned. Dependencies: phase 03 mapped, time-aligned observations and phase 02 incident review. Follow [Athena design requirements](../design-requirements.md).
+**Status:** planned.
+**Required inputs:** mapped observations with aligned time from phase 03 and incident review from phase 02.
 
-## Outcome
+Use the [Athena design requirements](../design-requirements.md).
 
-The recorded junction view can warn of a possible vehicle conflict, explain the supporting observations and assumptions, and route it through the same operator review/response/clearance workflow as blocked access.
+## Result
 
-## Implementation tasks
+The recorded junction view warns of a possible vehicle conflict.
+It shows the supporting observations and assumptions.
+The warning uses the existing operator review, response, and clearance process.
 
-1. Define the claim narrowly: a short-horizon geometric conflict estimate from recent movement, not a guaranteed collision or driver-intent prediction. Choose the horizon and thresholds against the footage and calibration error.
-2. Estimate road-plane velocity from a recent time window of qualified observations. Require adequate time span and freshness. Handle stationary objects and gaps explicitly; do not infer a reliable velocity from one point.
-3. Start with an explainable constant-velocity baseline. Estimate closest approach within the horizon, using configured vehicle envelopes and uncertainty margins. Label envelope dimensions as assumptions unless measured.
-4. Exclude pairs with insufficient temporal overlap or poor calibration/association quality. Avoid comparing a reconciled vehicle with its duplicate camera observation. Road geometry and vertical separation must limit candidate pairs.
-5. Stabilize warnings with evidence duration and hysteresis, and group related detections. Store the input interval, positions, assumed motion, thresholds, uncertainty and rule version with each candidate.
-6. Render observed trails and predicted paths with different line styles and a visible projection horizon in the isometric view. Provide a textual explanation and source footage; distinguish measured quantities from estimates.
-7. Reuse incident review and response APIs. A warning can be dismissed or confirmed by an operator. Disappearance of a prediction is not proof of physical safety; keep clearance review and unknown-state handling.
-8. Evaluate the full scenario: obstructing van, approaching vehicle, review and response, changed observations, candidate clearance and operator-confirmed closure. Record the demo's actual scope and any remaining fixture-only elements.
+## Implementation procedure
 
-## Likely integration points
+1. Define a short prediction horizon for the selected footage.
+2. Select thresholds that account for calibration error.
+3. Estimate road-plane velocity from a recent observation interval.
+4. Require a sufficient time span and current observations.
+5. Handle stationary vehicles and observation gaps explicitly.
+6. Start with a constant-velocity model that can explain its estimates.
+7. Estimate the closest approach within the prediction horizon.
+8. Include configured vehicle envelopes and uncertainty margins.
+9. Identify envelope dimensions as assumptions unless measurements are available.
+10. Exclude pairs without sufficient overlapping observation times.
+11. Exclude pairs with poor calibration or uncertain camera matching.
+12. Exclude duplicate camera observations of the same matched vehicle.
+13. Limit candidate pairs with road geometry and vertical separation.
+14. Use evidence duration and hysteresis to reduce repeated warning changes.
+15. Group related warning observations.
+16. Store the input interval, positions, motion assumptions, thresholds, uncertainty, and rule version with each candidate.
+17. Display observed trails and estimated paths with different line styles.
+18. Show the prediction horizon in the isometric view.
+19. Provide a text explanation and source footage.
+20. Distinguish measurements from estimates.
+21. Use the existing incident review and response APIs.
+22. Keep unknown states and operator review of clearance.
+23. Evaluate the complete planned demonstration.
+24. Record the demonstrated functions and any remaining example-only elements.
 
-Introduce feature-local trajectory and conflict rule modules consuming phase 03 mapped observations. Reuse phase 02 incident/action records and phase 00/03 scene snapshots. Keep policy calculations outside rendering code so visual frame rate and camera angle cannot change incident output.
+A short motion estimate does not guarantee a collision or predict driver intent.
+One position is insufficient for a reliable velocity estimate.
+An operator can confirm or dismiss a warning after review.
+The end of a predicted conflict does not prove physical safety.
 
-## Verification and completion gate
+The complete demonstration includes the blocking van, approaching vehicle, review, response, changed observations, possible clearance, and operator-confirmed closure.
 
-- Test approaching, diverging, parallel and stationary pairs; different arrival times at a crossing; stopping/turning; occlusion; duplicate camera observations; stale tracks; and calibration uncertainty.
-- Evaluate against labelled conflict/non-conflict intervals. Report false alarms, misses and source-time warning lead time, plus calibration and timing limitations.
-- Warnings require enough qualified evidence; poor-quality input yields unknown/unavailable rather than a confident safe result.
-- Predictions are visually distinct from observations in both themes, and the source interval and explanation are accessible without the canvas.
-- The real end-to-end recorded demo preserves evidence, operator actions and closure after restart. Existing blocked-access and people-counting checks still pass.
+## Code structure
 
-## Out of scope
+Add separate modules for trajectory estimates and conflict rules.
+Use the mapped observations from phase 03 as inputs.
+Reuse phase 02 incident and action records.
+Supply display data through the phase 00 and phase 03 scene interface.
+Keep rule calculations outside rendering code.
+Display frame rate and camera angle cannot change incident results.
 
-SUMO, hypothetical response comparisons, autonomous traffic control, and validated live 5G performance remain outside this prototype. Live RTSP execution would require a separate implementation and validation phase beyond the recorded-video architecture.
+## Completion checks
+
+- Tests cover approaching, diverging, parallel, and stationary vehicle pairs.
+- Tests cover vehicles that reach the same crossing at different times.
+- Tests cover stopping, turning, occlusion, duplicate observations, stale tracks, and calibration uncertainty.
+- Evaluation uses reference labels for conflict and non-conflict intervals.
+- Results report false alarms, missed conflicts, and source-time warning lead time.
+- Results state the calibration and timing limits.
+- Insufficient evidence produces unknown or unavailable status instead of a confident safe result.
+- Estimated paths remain distinct from observed positions in both themes.
+- The explanation and source interval remain accessible without the canvas.
+- The actual recorded demonstration retains evidence, operator actions, and closure after restart.
+- Existing blocked-access and people-counting checks still pass.
+
+## Outside this phase
+
+SUMO, simulations of alternative responses, autonomous traffic control, and validated live 5G performance remain outside the prototype.
+Continuous RTSP execution needs a separate implementation and validation phase.

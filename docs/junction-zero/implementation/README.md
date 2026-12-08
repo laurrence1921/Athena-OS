@@ -1,16 +1,19 @@
-# Junction Zero implementation plans
+# Junction Zero phase plans
 
-All phases are **planned, not implemented**. Work stays local on the dedicated documentation branch until the user asks otherwise. Each phase has its own folder. The agreed isometric view and Athena design requirements apply throughout.
+All phases are **planned, not implemented**.
+Each phase has its own folder.
+Work stays local on the current documentation branch until the user requests otherwise.
+The isometric default and Athena design apply to every phase.
 
 ## Phases
 
-| Phase | Goal | Depends on | Completion evidence |
+| Phase | Goal | Required inputs | Completion evidence |
 | --- | --- | --- | --- |
-| [00 — Isometric foundation](phase-00-isometric-foundation/README.md) | Establish the junction display inside Athena | Existing local console | Orthographic isometric scene, usable controls, theme and browser checks |
-| [01 — Recorded blocked access](phase-01-recorded-blocked-access/README.md) | Produce an actual vehicle obstruction candidate from one recording | Selected footage and compatible vehicle model; phase 00 can proceed independently | Detection-backed evidence and a minimal review/clearance loop |
-| [02 — Incident operations](phase-02-incident-operations/README.md) | Make review, response, grouping, and history coherent | Phase 01 | Validated transitions, scoped access, durable evidence and replay evaluation |
-| [03 — Shared junction](phase-03-shared-junction/README.md) | Populate the isometric scene from calibrated camera observations | Phases 00–02 and calibration references | Measured mapping error, aligned clocks, overlap reconciliation, linked footage |
-| [04 — Possible conflicts](phase-04-possible-conflicts/README.md) | Add uncertain projected-path warnings to the same incident flow | Phase 03 | Evaluated conflict estimates, visible uncertainty and operator review |
+| [00 — Isometric foundation](phase-00-isometric-foundation/README.md) | Create the junction display inside Athena | Local console | Isometric scene, usable controls, theme and browser checks |
+| [01 — Recorded blocked access](phase-01-recorded-blocked-access/README.md) | Detect an obstruction in one recording | Selected footage and compatible vehicle model | Actual detections, source evidence, review, and clearance |
+| [02 — Incident operations](phase-02-incident-operations/README.md) | Add grouping, responses, and history | Phase 01 | Valid state changes, access checks, stored evidence, and replay evaluation |
+| [03 — Shared junction](phase-03-shared-junction/README.md) | Display mapped observations from cameras | Phases 00–02 and calibration references | Position measurements, aligned clocks, camera matching, and linked footage |
+| [04 — Possible conflicts](phase-04-possible-conflicts/README.md) | Add estimated-path warnings | Phase 03 | Evaluated estimates, visible uncertainty, and operator review |
 
 ```mermaid
 flowchart LR
@@ -20,25 +23,44 @@ flowchart LR
     D --> E[04: Possible conflicts]
 ```
 
-Phase 00 provides an early visual deliverable. It does not depend on vehicle detection and does not claim mapped telemetry. The useful first operational slice is phase 01: a recorded obstruction with evidence, review, and clearance. Later phases complete the intended multi-camera story.
+Phase 00 can start before vehicle detection is available.
+It uses identified example data until camera mapping is ready.
+Phase 01 supplies the first working detection process: obstruction, evidence, review, and clearance.
+Later phases complete the shared-camera system.
 
-## Shared implementation rules
+## Common implementation requirements
 
-- Follow [Athena design requirements](design-requirements.md) and the existing Django shell. Use the checked-in Three.js build path for the view; a new frontend framework is not a prerequisite.
-- Reuse Athena components where their contracts fit. Extend the people-counting recipe, model binding, and crossing-specific ledger deliberately rather than assuming they already accept traffic incidents.
-- Freeze recording, model, geometry, rule, and calibration versions with each run. Keep source time separate from processing time and operator action time.
-- Keep illustrative fixtures, manual reference labels, detector output, mapped estimates, and operator decisions distinguishable.
-- Define small versioned data interfaces at the observation, rule, incident, and scene boundaries. Persist evidence needed for replay; the canvas is not the source of truth.
-- For recorded playback, begin with ordinary authenticated JSON endpoints and seekable snapshots. Add streaming transport only when a measured UI need justifies it.
-- Verify new behavior with targeted rule/API/worker tests and real browser interaction. Preserve the existing people-counting behavior with focused regression checks.
-- Use the isolated [uv setup](../local-development.md) for management commands and workers. Optional model packages are a later installation step.
+- Use the [Athena design requirements](design-requirements.md) and existing Django page layout.
+- Use the existing Three.js build process for the view.
+- Reuse components only where their contracts support the new function.
+- Extend the people-counting recipe, model binding, and crossing ledger explicitly.
+- Store exact recording, model, geometry, rule, and calibration versions with each run.
+- Keep source time, processing time, and operator action time separate.
+- Distinguish examples, reference labels, detector results, mapped estimates, and operator decisions.
+- Define versioned data interfaces between observations, rules, incidents, and scene data.
+- Store the evidence needed for replay outside the canvas.
+- Start recorded playback with authenticated JSON APIs and snapshots that support time selection.
+- Add a streaming connection only when the interface needs it.
+- Verify changed rules, APIs, and workers with focused tests.
+- Check the actual page in a browser.
+- Check existing people-counting functions for unintended changes.
+- Use the isolated [uv environment](../local-development.md) for management commands and workers.
 
-## Delivery checklist for every phase
+Optional model packages need installation before model execution.
+A new frontend framework is not required for the initial extension.
 
-1. Inspect the affected source and existing tests; resolve the phase's inputs and open decisions.
-2. Implement a small vertical slice, including the applicable error and unknown states.
-3. Run the phase's targeted checks and record what data and environment they used.
-4. Exercise changed UI in both Athena themes, at desktop and narrow widths, with keyboard controls.
-5. Update these plans with observed results and remaining gaps. A plan or fixture demonstration does not make the phase complete.
+## Procedure for each phase
 
-See the [full architecture](../architecture.md) for the complete flow. Timing estimates are deferred until the footage, model, and calibration inputs are known.
+1. Inspect the affected source and existing tests.
+2. Resolve the required inputs and open decisions.
+3. Implement a small process that works from input to result.
+4. Include the applicable error and unknown states.
+5. Run the phase checks.
+6. Record the test data and environment.
+7. Check the changed interface in both themes and at desktop and narrow widths.
+8. Check keyboard controls.
+9. Update the plan with results and remaining gaps.
+
+A plan or example display does not prove phase completion.
+The [architecture diagram](../architecture.md) shows the complete proposed flow.
+Time estimates depend on the selected footage, model, and calibration inputs.

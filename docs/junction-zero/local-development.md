@@ -10,11 +10,16 @@ hackathon-safer-urban-mobility/
 └── .athena-data/              # Local SQLite database, media, and cache
 ```
 
-The parent workspace can contain other project files. Git commands for the fork run inside `Athena-OS/`.
+The parent workspace can contain other project files.
+Run Git commands for the fork inside `Athena-OS/`.
 
 ## First-time installation
 
-From the parent workspace:
+The current workspace already has its Python environment and database tables.
+Use this procedure only to create a new installation.
+
+1. Open a terminal in the parent workspace.
+2. Run these commands in sequence:
 
 ```bash
 cd Athena-OS
@@ -24,11 +29,12 @@ DJANGO_DEBUG=1 ATHENA_DATA_HOME="$PWD/../.athena-data" \
   uv run --python .venv-web/bin/python web/manage.py migrate --noinput
 ```
 
-The environment and migrations have already been created for this workspace. These commands document how to recreate the setup. Do not recreate an existing environment just to start the server.
+Do not recreate the Python environment to start an existing installation.
 
 ## Start the console
 
-From the Athena checkout, run:
+1. Open a terminal in the Athena checkout.
+2. Run this command:
 
 ```bash
 DJANGO_DEBUG=1 ATHENA_DATA_HOME="$PWD/../.athena-data" \
@@ -36,26 +42,47 @@ DJANGO_DEBUG=1 ATHENA_DATA_HOME="$PWD/../.athena-data" \
   web/manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-Open [the local console](http://127.0.0.1:8000/). On a fresh database, [first-run setup](http://127.0.0.1:8000/setup/) creates the administrator account. Stop the development server with `Ctrl+C` in its terminal. If this server is already running, use it rather than starting a second copy on the same port.
+3. Open [the local console](http://127.0.0.1:8000/).
+4. For a new database, create the administrator account on [the setup page](http://127.0.0.1:8000/setup/).
 
-Use the same `ATHENA_DATA_HOME` setting for every management command and future worker. Omitting it uses Athena's default data folder under the user's home directory, which is a different instance.
+If the server is already running, use the existing server.
+To stop the server, press `Ctrl+C` in its terminal.
 
-## Isolation scope
+Use the same `ATHENA_DATA_HOME` value for all management commands and workers.
+Without this value, Athena uses its default data folder in the user's home directory.
+That default folder belongs to a different application instance.
 
-Python packages are installed in the checkout's `.venv-web`, and application data is stored in the workspace's `.athena-data`. No global Python package installation is required. The development server binds to loopback.
+## Isolation
 
-This is Python dependency and application-data isolation, not a container or operating-system sandbox. uv may share its managed interpreter and download cache. FFmpeg tools, when used, are host executables. Keep local data, credentials, and virtual environments out of any future parent-workspace repository.
+The `.venv-web` folder contains the Python packages for this checkout.
+The `.athena-data` folder contains the application database, media, and cache.
+The installation does not need global Python packages.
+The server accepts connections through the local loopback address.
+
+This setup separates Python packages and application data.
+It is not a container or an operating-system sandbox.
+uv can share its managed Python interpreter and download cache.
+FFmpeg tools run as host programs.
+
+Keep local data, credentials, and virtual environments out of a future repository for the parent workspace.
 
 ## Verification and current limits
 
-On 8 December 2026, installation and migrations succeeded using Python 3.13.11. The running console returned:
+Installation and database migrations succeeded with Python 3.13.11 on 8 December 2026.
+The server returned these results:
 
 | Check | Result |
 | --- | --- |
-| `/healthz` | HTTP 200; version 1.13.0, database and media available |
+| `/healthz` | HTTP 200; version 1.13.0; database and media available |
 | `/api/version` | HTTP 200; Athena console 1.13.0 |
-| `/setup/` | HTTP 200; first-run setup page |
+| `/setup/` | HTTP 200; administrator setup page |
 
-The base web dependencies and NumPy are installed. FFmpeg and ffprobe were found on the host. Model training, inference, auto-labelling, and operation workers have not been started as part of this setup; their optional model dependencies have not been installed here. No AI provider has been configured by this setup.
+The base web packages and NumPy are installed.
+The host has FFmpeg and ffprobe.
+This setup did not start training, inference, automatic labeling, or operation workers.
+Their optional model packages are not installed in this environment.
+This setup did not configure an AI provider.
 
-The console starting successfully does not establish that vehicle detection or Junction Zero incident processing works. Use Athena's operation preflight and the [integration milestones](integration.md#build-sequence-and-acceptance-criteria) before attempting a recorded-video demonstration.
+A running console does not prove that vehicle detection or incident processing works.
+Run Athena's operation preflight before a video demonstration.
+Check the [phase completion requirements](integration.md#build-sequence-and-acceptance-criteria) before you report a working function.
