@@ -2025,3 +2025,170 @@ class AccessIncidentObservation(_AppendOnlyModel):
 
     def __str__(self) -> str:
         return f"{self.incident_id}:{self.sequence}"
+
+
+# --- Junction Zero phase 03: road layout, camera calibration, common clock, mapping, matching ------------------------
+
+
+class RoadLayoutVersion(_FrozenModel):
+    """One immutable version of a site's road layout in the shared road frame (metres, X/Z ground plane, Y up).
+
+    ``layout`` holds roads, zones, buildings and cameras as the phase 00 scene uses them; ``landmarks`` are the
+    ground-plane points an operator can find in a camera picture (``[{id, name, road: [x, z]}]``). The display
+    camera position of the page is NOT part of a layout: rotating the view never changes physical coordinates.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="road_layout_versions")
+    version = models.PositiveIntegerField()
+    coordinate_system = models.JSONField()
+    layout = models.JSONField()
+    landmarks = models.JSONField()
+    layout_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (models.UniqueConstraint(fields=("site", "version"), name="roadlayoutversion_unique_number"),)
+
+
+class CameraCalibrationVersion(_FrozenModel):
+    """One immutable image-to-road homography for one exact source view and one layout version.
+
+    Fitted from reference points (``use: "fit"``) by the normalized DLT and measured at independent check
+    points (``use: "check"``) and by leave-one-out. ``status`` is ``needs_review`` when the fit could not be
+    measured or is too far off; such a calibration is never used for mapping. A new view version of the
+    source (moved or materially changed camera) needs a new calibration.
+    """
+
+    VALID, NEEDS_REVIEW = "valid", "needs_review"
+    STATUS_CHOICES = [(VALID, "Valid"), (NEEDS_REVIEW, "Needs review")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    source = models.ForeignKey(OperationSource, on_delete=models.PROTECT, related_name="calibration_versions")
+    source_view_version = models.ForeignKey(
+        SourceViewVersion, on_delete=models.PROTECT, related_name="calibration_versions"
+    )
+    layout_version = models.ForeignKey(
+        RoadLayoutVersion, on_delete=models.PROTECT, related_name="calibration_versions"
+    )
+    version = models.PositiveIntegerField()
+    reference_points = models.JSONField()
+    homography = models.JSONField()
+    inverse = models.JSONField()
+    fit = models.JSONField()
+    check_result = models.JSONField()  # served as "check"; a field cannot be called check() in Django
+    leave_one_out = models.JSONField()
+    valid_region_image = models.JSONField()
+    valid_region_road = models.JSONField()
+    horizon = models.JSONField()
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    review_reason = models.TextField(blank=True, default="")
+    configuration_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (
+            models.UniqueConstraint(fields=("source", "version"), name="cameracalibrationversion_unique_number"),
+            models.CheckConstraint(
+                condition=Q(status__in=("valid", "needs_review")), name="cameracalibrationversion_known_status"
+            ),
+        )
+
+
+class SourceClockAlignment(_FrozenModel):
+    """How one recording's source time maps to a common clock: ``common_t = pts + offset_seconds``.
+
+    Immutable; the newest ``version`` of a recording is the active one and older ones are kept.
+    ``source_records`` says what the offset came from; ``residual_error_seconds`` is the remaining timing error.
+    Equal local timestamps alone never prove that two cameras observed the same event.
+    """
+
+    REFERENCE = "reference"
+    CONTAINER_CREATION_TIME = "container_creation_time"
+    MANUAL_SYNC_EVENT = "manual_sync_event"
+    TRACK_ALIGNMENT = "track_alignment"
+    METHOD_CHOICES = [
+        (REFERENCE, "Reference recording"),
+        (CONTAINER_CREATION_TIME, "Container creation time"),
+        (MANUAL_SYNC_EVENT, "Manual sync event"),
+        (TRACK_ALIGNMENT, "Track alignment"),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recording = models.ForeignKey(
+        OperationSourceRecording, on_delete=models.PROTECT, related_name="clock_alignments"
+    )
+    version = models.PositiveIntegerField()
+    clock_label = models.CharField(max_length=120)
+    offset_seconds = models.FloatField()
+    method = models.CharField(max_length=32, choices=METHOD_CHOICES)
+    source_records = models.JSONField()
+    residual_error_seconds = models.FloatField()
+    alignment_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (
+            models.UniqueConstraint(fields=("recording", "version"), name="sourceclockalignment_unique_number"),
+            models.CheckConstraint(
+                condition=Q(method__in=("reference", "container_creation_time", "manual_sync_event", "track_alignment")),
+                name="sourceclockalignment_known_method",
+            ),
+        )
+
+
+class MappedObservationSet(_FrozenModel):
+    """One run's tracked detections mapped onto the road with one calibration and one clock alignment.
+
+    Written once; mapping the same (execution, calibration, alignment) again returns this row.
+    ``observations`` are the accepted positions, ``rejected`` the ones refused with their reason.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    execution = models.ForeignKey(OperationExecution, on_delete=models.PROTECT, related_name="mapped_observation_sets")
+    calibration = models.ForeignKey(
+        CameraCalibrationVersion, on_delete=models.PROTECT, related_name="mapped_observation_sets"
+    )
+    alignment = models.ForeignKey(SourceClockAlignment, on_delete=models.PROTECT, related_name="mapped_observation_sets")
+    observations = models.JSONField()
+    rejected = models.JSONField()
+    stats = models.JSONField()
+    observations_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("execution", "calibration", "alignment"), name="mappedobservationset_unique_inputs"
+            ),
+        )
+
+
+class CameraMatchSet(_FrozenModel):
+    """Cross-camera association of mapped tracks on one layout. A match is an estimate, not an identity."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="camera_match_sets")
+    layout_version = models.ForeignKey(RoadLayoutVersion, on_delete=models.PROTECT, related_name="camera_match_sets")
+    name = models.CharField(max_length=120)
+    mapped_sets = models.ManyToManyField(MappedObservationSet, related_name="match_sets")
+    mapped_set_ids = models.JSONField()
+    parameters = models.JSONField()
+    groups = models.JSONField()
+    uncertain = models.JSONField()
+    unmatched = models.JSONField()
+    stats = models.JSONField()
+    sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")

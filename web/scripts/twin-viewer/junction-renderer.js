@@ -48,6 +48,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
   const selectable = new Map();
   const vehicleObjects = new Map();
   const incidentMarkers = new Map();
+  const layers = [];
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const scene = new THREE.Scene();
@@ -473,6 +474,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     sunlight.intensity = dark ? 2.4 : 0.25;
     scene.background = new THREE.Color(token('background'));
     for (const entry of themedMaterials) entry.material.color.set(token(entry.role));
+    for (const layer of layers) layer.updateTheme?.();
     paintLabels();
     refreshSelection();
   }
@@ -497,6 +499,20 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
   return {
     select,
     update,
+    /**
+     * Add an extra drawing layer on the same road plane (used by recorded playback).
+     * `build` receives the layer group and the theme token reader; it may return
+     * { updateTheme(), dispose() }. Objects with userData.selectableId are clickable.
+     */
+    attachLayer(build) {
+      if (disposed || typeof build !== 'function') return null;
+      const group = new THREE.Group();
+      content.add(group);
+      const layer = build({ THREE, group, token: role => token(role), cssToken: name => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), render }) || {};
+      layers.push(layer);
+      render();
+      return layer;
+    },
     zoom(factor) {
       if (disposed || !Number.isFinite(factor) || factor <= 0) return;
       camera.zoom = THREE.MathUtils.clamp(camera.zoom * factor, 0.6, 3);
@@ -539,6 +555,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
       canvas.removeEventListener('webglcontextrestored', contextRestored);
       canvas.style.removeProperty('cursor');
       clearOutline();
+      for (const layer of layers.splice(0)) layer.dispose?.();
       content.traverse(object => { if (!object.isSprite) object.geometry?.dispose(); });
       materials.forEach(item => item.dispose());
       textures.forEach(item => item.dispose());

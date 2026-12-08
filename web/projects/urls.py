@@ -17,6 +17,7 @@ from . import (
     operation_views,
     recording_views,
     results_views,
+    road_views,
     settings_views,
     source_recording_views,
     training_views,
@@ -36,6 +37,23 @@ urlpatterns = [
     path("junction", junction_views.junction_page, name="junction-page"),
     path("junction/simulation", junction_views.junction_simulation, name="junction-simulation"),
     path("junction/incidents", incident_views.incidents_page, name="junction-incidents"),
+    path("junction/recorded", road_views.junction_recorded_page, name="junction-recorded"),
+    path("api/junction/layouts", road_views.road_layouts, name="junction-layouts"),
+    path("api/junction/layouts/<uuid:layout_id>", road_views.road_layout_detail, name="junction-layout"),
+    path("api/junction/calibrations", road_views.calibrations, name="junction-calibrations"),
+    path(
+        "api/junction/calibrations/<uuid:calibration_id>", road_views.calibration_detail, name="junction-calibration"
+    ),
+    path("api/junction/alignments", road_views.alignments, name="junction-alignments"),
+    path("api/junction/mappings", road_views.mappings, name="junction-mappings"),
+    path("api/junction/mappings/<uuid:mapped_set_id>", road_views.mapping_detail, name="junction-mapping"),
+    path("api/junction/match-sets", road_views.match_sets, name="junction-match-sets"),
+    path("api/junction/match-sets/<uuid:match_set_id>", road_views.match_set_detail, name="junction-match-set"),
+    path(
+        "api/junction/match-sets/<uuid:match_set_id>/snapshot",
+        road_views.match_set_snapshot,
+        name="junction-match-set-snapshot",
+    ),
     path("api/access-incidents", incident_views.access_incidents, name="access-incidents"),
     path("api/access-incidents/<uuid:incident_id>", incident_views.access_incident_detail, name="access-incident"),
     path(

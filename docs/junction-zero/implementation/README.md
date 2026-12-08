@@ -1,7 +1,7 @@
 # Junction Zero phase plans
 
 Phase 00 is **implemented with example data**.
-Phases 01 and 02 are **complete on simulated footage**. Phases 03–04 remain **planned**.
+Phases 01 and 02 are **complete on simulated footage**. Phase 03 is **implemented on simulated footage**; its cross-camera matching does not pass the duplicate check yet. Phase 04 remains **planned**.
 The current demonstration uses [scripted paths or SUMO replays](../simulation.md) instead of recorded footage.
 It does not complete the real-camera implementation phases.
 Each phase has its own folder.
