@@ -86,3 +86,49 @@ This setup did not configure an AI provider.
 A running console does not prove that vehicle detection or incident processing works.
 Run Athena's operation preflight before a video demonstration.
 Check the [phase completion requirements](integration.md#build-sequence-and-acceptance-criteria) before you report a working function.
+
+## Junction view development
+
+Open [Junction Zero](http://127.0.0.1:8000/junction) after sign-in.
+The page uses example data and does not need a connected camera.
+
+The junction and generic model viewers share the existing local Three.js build tools.
+From the Athena checkout, install the build packages:
+
+```bash
+npm ci --prefix web/scripts/twin-viewer
+```
+
+Build both viewers:
+
+```bash
+npm run build --prefix web/scripts/twin-viewer
+```
+
+To rebuild only the junction viewer, use `build:junction` in place of `build`.
+Edit the viewer source files rather than the generated bundles.
+Restart the development server after Python or template changes when it uses `--noreload`.
+
+Run the targeted backend checks:
+
+```bash
+DJANGO_DEBUG=1 ATHENA_DATA_HOME="$PWD/../.athena-data" \
+  uv run --python .venv-web/bin/python web/manage.py test \
+  projects.tests_junction projects.tests_roles.EveryRouteDeclaresItsRole
+```
+
+The browser checks need Node, Playwright, and its Chromium browser.
+The [existing browser setup guide](../../web/README.md#browser-smoke-test-a-real-browser-one-command) describes those tools.
+Set `PLAYWRIGHT_NODE_MODULES` to the folder that contains the installed Playwright package.
+For the current machine, run:
+
+```bash
+PLAYWRIGHT_NODE_MODULES=/tmp/athena-junction-qa/node_modules \
+  uv run --python .venv-web/bin/python web/scripts/run_junction_browser.py \
+  --artifacts ../artifacts/junction-zero
+```
+
+The runner creates a temporary database and account.
+It stops its temporary server and removes the test data after the checks.
+Screenshots and the report remain in the selected artifacts folder.
+These checks verify the example interface, not vehicle detection or live camera operation.

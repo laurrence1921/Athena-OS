@@ -1,7 +1,8 @@
 # Junction Zero architecture
 
 This diagram shows the complete proposed system.
-The phase plans are not implemented.
+Phase 00 implements the isometric display with example data.
+The processing and incident functions in phases 01–04 remain planned.
 The local console runs, but vehicle detection has not been demonstrated in this workspace.
 
 ## Complete system

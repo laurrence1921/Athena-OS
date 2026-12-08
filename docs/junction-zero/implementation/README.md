@@ -1,6 +1,7 @@
 # Junction Zero phase plans
 
-All phases are **planned, not implemented**.
+Phase 00 is **implemented with example data**.
+Phases 01–04 remain **planned**.
 Each phase has its own folder.
 Work stays local on the current documentation branch until the user requests otherwise.
 The isometric default and Athena design apply to every phase.
@@ -9,7 +10,7 @@ The isometric default and Athena design apply to every phase.
 
 | Phase | Goal | Required inputs | Completion evidence |
 | --- | --- | --- | --- |
-| [00 — Isometric foundation](phase-00-isometric-foundation/README.md) | Create the junction display inside Athena | Local console | Isometric scene, usable controls, theme and browser checks |
+| [00 — Isometric foundation](phase-00-isometric-foundation/README.md) | Implemented: junction display inside Athena | Local console | Isometric scene, usable controls, theme and browser checks |
 | [01 — Recorded blocked access](phase-01-recorded-blocked-access/README.md) | Detect an obstruction in one recording | Selected footage and compatible vehicle model | Actual detections, source evidence, review, and clearance |
 | [02 — Incident operations](phase-02-incident-operations/README.md) | Add grouping, responses, and history | Phase 01 | Valid state changes, access checks, stored evidence, and replay evaluation |
 | [03 — Shared junction](phase-03-shared-junction/README.md) | Display mapped observations from cameras | Phases 00–02 and calibration references | Position measurements, aligned clocks, camera matching, and linked footage |

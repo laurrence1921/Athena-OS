@@ -1,0 +1,120 @@
+{% extends "projects/app_base.html" %}{% load static athena_ui %}
+{% block title %}Junction Zero{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'projects/junction.css' %}">{% endblock %}
+{% block content %}
+<div id="junction-workspace" class="junction" data-testid="junction-workspace" data-render-state="loading">
+  <header class="a-pagehead junction-pagehead">
+    <div>
+      <p class="a-eyebrow">Safer urban mobility</p>
+      <h1 class="a-h1">Junction Zero</h1>
+      <p class="a-lead">A shared view of hospital access. Explore the junction and inspect the example objects.</p>
+    </div>
+    <span class="a-chip a-chip--attention" data-testid="junction-example-badge">Illustrative example</span>
+  </header>
+
+  <div class="a-note a-note--warn junction-source-note" data-testid="junction-source-notice">
+    {% icon "info" 20 %}
+    <div><p><strong>No camera connected.</strong> The layout, vehicle positions, and incident marker are examples.</p>
+    <p>This view does not detect vehicles or confirm incidents.</p></div>
+  </div>
+
+  <dl class="junction-summary" aria-label="Example scene contents">
+    <div><dt>Example vehicles</dt><dd data-testid="junction-vehicle-count">{{ scene_data.vehicles|length }}</dd></div>
+    <div><dt>Protected zones</dt><dd>{{ scene_data.layout.zones|length }}</dd></div>
+    <div><dt>Camera positions</dt><dd>{{ scene_data.layout.cameras|length }}</dd></div>
+    <div><dt>Source</dt><dd class="junction-summary-word">Example snapshot</dd></div>
+  </dl>
+
+  <div class="junction-grid">
+    <section class="a-card junction-scene-panel" aria-labelledby="junction-scene-heading">
+      <div class="a-card-head junction-scene-head">
+        <div><h2 class="a-h2" id="junction-scene-heading">{{ scene_data.title|default:"Hospital access junction" }}</h2>
+        <p class="a-help">Isometric view <span aria-hidden="true">·</span> Example road plane in meters</p></div>
+        <span class="a-tag">Orthographic</span>
+      </div>
+      <div class="junction-stage" id="junction-stage">
+        <canvas id="junction-canvas" data-testid="junction-canvas" role="img" aria-label="Isometric example of a hospital access junction" aria-describedby="junction-canvas-description junction-render-status">
+          Use the scene object list below to inspect vehicles, protected zones, and camera positions.
+        </canvas>
+        <div class="junction-fallback" id="junction-fallback" hidden>
+          {% icon "layers" 36 %}
+          <h3 class="a-h3" id="junction-fallback-heading">3D view unavailable</h3>
+          <p id="junction-fallback-text">You can still inspect the example objects in the text list.</p>
+        </div>
+      </div>
+      <div class="junction-controls" role="group" aria-label="Junction view controls">
+        <div class="junction-control-group" role="group" aria-label="Zoom">
+          <button class="a-btn a-btn--sm" type="button" data-junction-action="zoom-out" data-testid="junction-zoom-out" aria-label="Zoom out" disabled><span aria-hidden="true">−</span><span>Zoom out</span></button>
+          <button class="a-btn a-btn--sm" type="button" data-junction-action="zoom-in" data-testid="junction-zoom-in" aria-label="Zoom in" disabled><span aria-hidden="true">+</span><span>Zoom in</span></button>
+        </div>
+        <div class="junction-control-group junction-pan" role="group" aria-label="Pan view">
+          <button class="a-iconbtn" type="button" data-junction-action="pan-left" aria-label="Pan left" disabled><span aria-hidden="true">←</span></button>
+          <button class="a-iconbtn" type="button" data-junction-action="pan-up" aria-label="Pan up" disabled><span aria-hidden="true">↑</span></button>
+          <button class="a-iconbtn" type="button" data-junction-action="pan-down" aria-label="Pan down" disabled><span aria-hidden="true">↓</span></button>
+          <button class="a-iconbtn" type="button" data-junction-action="pan-right" aria-label="Pan right" disabled><span aria-hidden="true">→</span></button>
+        </div>
+        <button class="a-btn a-btn--sm" type="button" data-junction-action="reset" data-testid="junction-reset" disabled>{% icon "refresh" 16 %}Reset view</button>
+      </div>
+      <div class="junction-scene-footer">
+        <p class="a-help" id="junction-render-status" role="status" aria-live="polite" data-testid="junction-render-status">Loading the example junction…</p>
+        <p class="a-help" id="junction-canvas-description">Select an object in the scene or use the text list. Positions and vehicle dimensions are illustrative.</p>
+        <ul class="junction-legend" aria-label="Scene legend">
+          <li><span class="junction-key junction-key--vehicle" aria-hidden="true"></span>Example vehicle</li>
+          <li><span class="junction-key junction-key--zone" aria-hidden="true"></span>Protected access</li>
+          <li><span class="junction-key junction-key--camera" aria-hidden="true"></span>Camera position</li>
+        </ul>
+      </div>
+    </section>
+
+    <aside class="a-card junction-selection" aria-labelledby="junction-selection-heading">
+      <div class="a-card-head"><h2 class="a-h2" id="junction-selection-heading">Object details</h2></div>
+      <div class="a-card-body">
+        <p class="a-eyebrow" id="junction-selection-kind">Scene overview</p>
+        <h3 class="junction-selection-title" id="junction-selection-name" data-testid="junction-selection-name" aria-live="polite">Choose an object</h3>
+        <p class="junction-selection-description" id="junction-selection-description">Select a vehicle, protected zone, camera, or example incident to see its details.</p>
+        <dl class="junction-details" id="junction-selection-details" data-testid="junction-selection-details">
+          <div><dt>Data origin</dt><dd>Illustrative example</dd></div>
+          <div><dt>Camera connection</dt><dd>Not connected</dd></div>
+          <div><dt>Coordinate system</dt><dd>Example road plane · meters</dd></div>
+        </dl>
+        <div class="junction-evidence-note">
+          {% icon "video" 20 %}
+          <div><strong>Source footage</strong><p>No recording is attached to this example. Camera evidence will be added in a later phase.</p></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <section class="a-card junction-objects" aria-labelledby="junction-objects-heading">
+    <div class="a-card-head junction-objects-head"><div><h2 class="a-h2" id="junction-objects-heading">Scene objects</h2><p class="a-help">A text alternative to the 3D view. All positions are examples.</p></div><span class="a-tag">Keyboard accessible</span></div>
+    <div class="junction-object-groups">
+      <section class="junction-object-group" aria-labelledby="junction-vehicles-heading">
+        <h3 class="a-h3" id="junction-vehicles-heading">Vehicles <span>{{ scene_data.vehicles|length }}</span></h3>
+        <ul class="junction-object-list">
+          {% for item in scene_data.vehicles %}<li><button type="button" class="junction-object" data-object-id="{{ item.id }}" aria-pressed="false" data-testid="junction-object-{{ item.id }}"><span class="junction-object-kind">{% icon "car" 18 %}Example {{ item.kind }}</span><strong>{{ item.name }}</strong><span class="junction-object-description">{{ item.description }}</span><span class="junction-object-position">X {{ item.x }} m · Z {{ item.z }} m</span></button></li>{% empty %}<li class="junction-empty">No example vehicles.</li>{% endfor %}
+        </ul>
+      </section>
+      <section class="junction-object-group" aria-labelledby="junction-zones-heading">
+        <h3 class="a-h3" id="junction-zones-heading">Protected zones <span>{{ scene_data.layout.zones|length }}</span></h3>
+        <ul class="junction-object-list">
+          {% for item in scene_data.layout.zones %}<li><button type="button" class="junction-object" data-object-id="{{ item.id }}" aria-pressed="false" data-testid="junction-object-{{ item.id }}"><span class="junction-object-kind">{% icon "shield" 18 %}Protected access</span><strong>{{ item.name }}</strong><span class="junction-object-description">{{ item.description }}</span><span class="junction-object-position">X {{ item.x }} m · Z {{ item.z }} m</span></button></li>{% empty %}<li class="junction-empty">No protected zones.</li>{% endfor %}
+        </ul>
+      </section>
+      <section class="junction-object-group" aria-labelledby="junction-cameras-heading">
+        <h3 class="a-h3" id="junction-cameras-heading">Cameras <span>{{ scene_data.layout.cameras|length }}</span></h3>
+        <ul class="junction-object-list">
+          {% for item in scene_data.layout.cameras %}<li><button type="button" class="junction-object" data-object-id="{{ item.id }}" aria-pressed="false" data-testid="junction-object-{{ item.id }}"><span class="junction-object-kind">{% icon "video" 18 %}Example position</span><strong>{{ item.name }}</strong><span class="junction-object-description">{{ item.description }}</span><span class="junction-object-position">X {{ item.x }} m · Z {{ item.z }} m · Not connected</span></button></li>{% empty %}<li class="junction-empty">No camera positions.</li>{% endfor %}
+        </ul>
+      </section>
+      <section class="junction-object-group" aria-labelledby="junction-incidents-heading">
+        <h3 class="a-h3" id="junction-incidents-heading">Incident examples <span>{{ scene_data.incidents|length }}</span></h3>
+        <ul class="junction-object-list">
+          {% for item in scene_data.incidents %}<li><button type="button" class="junction-object" data-object-id="{{ item.id }}" aria-pressed="false" data-testid="junction-object-{{ item.id }}"><span class="junction-object-kind">{% icon "alert" 18 %}{{ item.status }}</span><strong>{{ item.name }}</strong><span class="junction-object-description">{{ item.description }}</span><span class="junction-object-position">Example marker · Not a detected incident</span></button></li>{% empty %}<li class="junction-empty">No incident examples.</li>{% endfor %}
+        </ul>
+      </section>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block data %}{{ scene_data|json_script:"junction-scene-data" }}{% endblock %}
+{% block scripts %}<script src="{% static 'projects/junction-viewer.bundle.js' %}" defer></script>{% endblock %}

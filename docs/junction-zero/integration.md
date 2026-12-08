@@ -2,6 +2,9 @@
 
 ## Decision
 
+Phase 00 provides the isometric example view inside Athena.
+The detection and incident functions below remain planned.
+
 Use the existing Athena Django application for the first detection phase.
 Reuse its sign-in controls, private video storage, geometry versions, model bindings, job records, and review tools.
 Add a Junction Zero process for traffic incidents.

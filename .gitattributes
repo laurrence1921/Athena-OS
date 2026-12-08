@@ -3,3 +3,4 @@
 
 # Generated Three.js bundle embeds upstream shader source as template literals.
 web/projects/static/projects/twin-viewer.bundle.js -whitespace
+web/projects/static/projects/junction-viewer.bundle.js -whitespace

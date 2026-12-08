@@ -24,8 +24,9 @@ The complete Junction Zero system is not available yet.
 The source review used Athena-OS **1.13.0** on 8 December 2026.
 The base commit is `1f537917edb96501c027a0c4e0f9543dad23de13`.
 The planning chat is **Junction Zero — Hackathon Planning**.
-The plans describe proposed functions.
-They do not prove that those functions work or that a model is accurate.
+Phase 00 now provides the isometric display with example data.
+Phases 01–04 still describe proposed functions.
+The display does not prove detection accuracy.
 
 ## Demonstration
 
@@ -58,4 +59,6 @@ These documents are inside the Athena checkout on a separate Git branch.
 Work remains local until the user requests otherwise.
 
 The local console passed its health checks.
+The new Junction Zero page is available at `/junction` after sign-in.
+It includes the example road scene, selection, zoom, pan, reset, and a text alternative.
 Vehicle detection, incident processing, shared camera mapping, and operator response have not been demonstrated in this workspace.

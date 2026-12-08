@@ -1,6 +1,6 @@
 # Phase 00 — Isometric visual foundation
 
-**Status:** planned.
+**Status:** implemented with example data.
 **Required input:** the local console.
 
 This phase creates the display before camera mapping is available.
@@ -73,3 +73,27 @@ Phase 01 supplies observations in image coordinates and their evidence.
 Phase 03 supplies calibrated positions in road coordinates.
 The scene interface must keep these coordinate types distinct.
 It must not present an unmapped detection as a calibrated position.
+
+## Implementation record
+
+The signed-in page is available at `/junction`.
+The Athena sidebar has a **Junction Zero** link.
+The page uses a prepared hospital junction with example vehicles, a protected zone, cameras, and an incident marker.
+The initial and reset views use orthographic isometric projection.
+The text list supports selection when WebGL is unavailable.
+
+The implementation adds no incident records, camera connections, or detection jobs.
+The example snapshot uses its own versioned data structure.
+The existing generic model preview remains available on the People counting page.
+
+### Verification
+
+Twelve targeted Django page and route-access checks passed on 8 December 2026.
+The browser checks use disposable data and a temporary read-only test account.
+They do not use the local user's database.
+
+The browser checks cover actual rendered zoom and reset, pan, pointer selection, keyboard selection, and synchronized details.
+They also cover both themes at widths of 1440, 1024, 820, 390, and 320 pixels.
+Additional checks cover unavailable WebGL, empty data, invalid data, and the existing generic preview.
+
+See [local development](../../local-development.md#junction-view-development) for build and verification commands.

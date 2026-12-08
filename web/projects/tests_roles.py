@@ -542,6 +542,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "": {},
         "detectors": {},
         "operations": {},
+        "junction": {},
         "inspect/new": {},
         "inspections": {},
         "inspections/<uuid:inspection_id>": {},
