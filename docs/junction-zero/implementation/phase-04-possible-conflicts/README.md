@@ -133,7 +133,7 @@ Existing checks still pass:
 - The results come from simulated footage only. There are three reference conflicts, and only one is found. That is too few to report a rate.
 - The reference uses the same constant-velocity model as the rule. Turning, braking and yielding are not predicted, and the van in `approaching-conflict` yields. A warning is an estimate for review, not a collision prediction.
 - Vehicle outlines are assumed from the simulated vehicle types. The detector's labels decide which outline is used.
-- Warnings need one second of positions from each vehicle. Short or fragmented tracks give `unknown`, not a warning. With the camera-east detector trained only on west footage, this is common.
+- Warnings need one second of positions from each vehicle. Short or fragmented tracks give `unknown`, not a warning. This is common with the phase 01 detector. With the [two-camera detector](../two-camera-training.md), a far camera-east fragment that phase 03 did not match raised one false alarm in `blocked-access`.
 - An uncertain clock makes pairs `unknown`. A shared event must be marked to align clocks, as in phase 03.
 - Duplicate markers of one vehicle are excluded by distance and speed. Two real vehicles closer than 3 m at the same speed would also be excluded.
 - One road level only. Vertical separation, such as a bridge, is not modelled.

@@ -117,7 +117,7 @@ The page was checked with this data:
 ## Known limits
 
 - The results come from simulated footage only. The landmark image positions are exact projections plus noise, not clicks by an operator.
-- Cross-camera matching does not pass the duplicate-vehicle check. A two-camera detector, the deferred training step, and better track continuity are the next steps. Do not report working camera matching until the duplicate rate falls.
+- Cross-camera matching does not pass the duplicate-vehicle check. The [two-camera detector](../two-camera-training.md) lowers the mapping error but not the duplicate rate. Better track continuity and range-aware mapping uncertainty are the next steps. Do not report working camera matching until the duplicate rate falls.
 - The 1.5 m footprint shift is one value for all vehicles and headings. The p90 mapping error is still 2–5 m.
 - Clock alignment needs moving vehicles that both cameras see. Otherwise, the operator must mark a shared event.
 - Calibration points are entered through the API. The page has no point-picking tool yet.
