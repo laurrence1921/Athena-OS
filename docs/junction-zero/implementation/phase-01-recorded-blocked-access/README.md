@@ -126,7 +126,7 @@ Keyboard focus is visible on the jump buttons, and seeking updates the detector 
 - The detector sometimes labels the `car-breakdown` car as `van`. The rule accepts any vehicle label, so this does not change the alert.
 - Athena's held-out split takes neighbouring frames from the same clips. Its precision and recall are optimistic.
 - Only one camera and one zone were evaluated. Zone remapping for `access_zones` is refused until phase 03.
-- The first run split the `car-breakdown` stop into three candidates after short detector dropouts. The rule now joins them. The table shows the rule after the fix, re-evaluated on the stored detections of the same run.
+- The first run split the `car-breakdown` stop into three candidates after short detector dropouts. The rule now joins them. A full re-run with the fix gave one `car-breakdown` candidate and the same results for the other scenarios.
 - Times are source times in the recording. The phase does not report physical speed.
 
 ## Implementation procedure
