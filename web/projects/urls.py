@@ -29,7 +29,7 @@ from . import (
 )
 
 urlpatterns = [
-    path("", vision_pages.landing_or_home, name="home"),
+    path("", junction_views.home, name="home"),
     path("detectors/discover", detector_discovery_views.detector_discovery_page, name="detector-discovery"),
     path("api/detector-discovery/catalog", detector_discovery_views.detector_discovery_catalog, name="detector-discovery-catalog"),
     path("api/detector-discovery/drafts", detector_discovery_views.detector_discovery_drafts, name="detector-discovery-drafts"),
@@ -81,6 +81,11 @@ urlpatterns = [
         "api/junction/match-sets/<uuid:match_set_id>/snapshot",
         road_views.match_set_snapshot,
         name="junction-match-set-snapshot",
+    ),
+    path(
+        "api/junction/match-sets/<uuid:match_set_id>/timeline",
+        road_views.match_set_timeline,
+        name="junction-match-set-timeline",
     ),
     path("api/access-incidents", incident_views.access_incidents, name="access-incidents"),
     path("api/access-incidents/<uuid:incident_id>", incident_views.access_incident_detail, name="access-incident"),

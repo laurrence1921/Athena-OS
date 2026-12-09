@@ -24,6 +24,7 @@ from .models import (
     AccessIncident,
     CameraCalibrationVersion,
     CameraMatchSet,
+    ForecastAnalysis,
     MappedObservationSet,
     OperationExecution,
     OperationSource,
@@ -35,6 +36,7 @@ from .models import (
 )
 from .operations import camera_matching, clock_alignment, road_observations, road_snapshot
 from .operations.road_observations import canonical_sha256
+from .junction_timeline import build_timeline
 from .permissions import access
 from .vision_views import _error, _no_store
 
@@ -826,7 +828,14 @@ def _match_detail(row: CameraMatchSet, members) -> dict:
 def match_sets(request: HttpRequest):
     if request.method == "GET":
         rows = list(_match_sets(request.user)[:LIST_LIMIT])
-        return _ok({"match_sets": [_match_summary(row, _ordered_members(row)) for row in rows], "note": MATCH_NOTE})
+        # A set that was analysed for queues and forecasts is the one the operator dashboard should offer.
+        forecasted = set(
+            ForecastAnalysis.objects.filter(created_by=request.user, queue_analysis__match_set__in=rows)
+            .values_list("queue_analysis__match_set_id", flat=True)
+        )
+        return _ok({"match_sets": [
+            {**_match_summary(row, _ordered_members(row)), "has_forecast": row.id in forecasted} for row in rows
+        ], "note": MATCH_NOTE})
     try:
         payload = _body(request)
         _keys(payload, {"mapped_set_ids"}, {"name"})
@@ -989,6 +998,17 @@ def match_set_snapshot(request: HttpRequest, match_set_id):
     return _ok(data)
 
 
+@access()
+@require_http_methods(["GET"])
+def match_set_timeline(request: HttpRequest, match_set_id):
+    """The incident timeline of one match set: what happened when, and how each item was resolved."""
+    row = get_object_or_404(_match_sets(request.user), id=match_set_id)
+    members = _ordered_members(row)
+    if not members:
+        return _error("This match set has no mapped recordings.", 409)
+    return _ok(build_timeline(request.user, row, members, _time_range(members)))
+
+
 # --- the page --------------------------------------------------------------------------------------------------------
 
 
@@ -997,4 +1017,4 @@ def match_set_snapshot(request: HttpRequest, match_set_id):
 @ensure_csrf_cookie
 def junction_recorded_page(request: HttpRequest):
     """The recorded junction view. Its data arrives from the match-set JSON API."""
-    return render(request, "projects/junction_recorded.html", {"nav": "junction"})
+    return render(request, "projects/junction_recorded.html", {"nav": "junction-recorded"})

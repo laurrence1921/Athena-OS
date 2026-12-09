@@ -74,6 +74,7 @@ export function normalizeMatchSetList(body) {
       id: String(item.id),
       name: text(item.name, text(item.label, `Match set ${item.id}`)),
       createdAt: text(item.created_at),
+      hasForecast: item.has_forecast === true,
       cameras,
       range,
     };

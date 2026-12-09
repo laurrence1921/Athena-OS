@@ -16,15 +16,11 @@ class SharedNavigationTests(TestCase):
 
     def test_authenticated_pages_use_the_same_sidebar_and_active_navigation(self):
         pages = [
-            ('home', reverse('home'), 'nav-home-link'),
-            ('inspections', reverse('inspections-page'), 'nav-inspections-link'),
-            ('report', reverse('inspection-report', args=[self.inspection.id]), 'nav-inspections-link'),
-            ('settings', reverse('ai-settings'), 'nav-ai-settings-link'),
-            ('docs', reverse('docs-page'), 'nav-docs-link'),
-            ('detectors', reverse('dashboard'), 'nav-detectors-link'),
+            ('overview', reverse('junction-page'), 'nav-junction-link'),
+            ('simulation', reverse('junction-simulation'), 'nav-junction-simulation-link'),
+            ('dashboard', reverse('junction-recorded'), 'nav-junction-recorded-link'),
+            ('incidents', reverse('junction-incidents'), 'nav-junction-incidents-link'),
             ('access', reverse('access-page'), 'nav-access-link'),
-            ('builder', reverse('checkscreen-setup', args=[self.project.id]), 'nav-detectors-link'),
-            ('operator', reverse('checkscreen-operator', args=[self.app.slug]), 'nav-detectors-link'),
         ]
         for name, url, active in pages:
             with self.subTest(page=name):
@@ -34,12 +30,20 @@ class SharedNavigationTests(TestCase):
                 self.assertRegex(response.content.decode(), rf'data-testid="{active}"\s+aria-current="page"')
                 self.assertContains(response, 'data-testid="sidebar-menu-toggle"')
 
+    def test_other_pages_keep_the_sidebar_without_unrelated_navigation(self):
+        for name in ('inspections-page', 'ai-settings', 'docs-page', 'dashboard'):
+            with self.subTest(page=name):
+                html = self.client.get(reverse(name)).content.decode()
+                self.assertIn('data-testid="app-sidebar"', html)
+                for unrelated in ('nav-inspections-link', 'nav-detectors-link', 'nav-ai-settings-link', 'nav-docs-link'):
+                    self.assertNotIn(unrelated, html)
+
     def test_builder_returns_to_the_actual_project_route(self):
         response = self.client.get(reverse('checkscreen-setup', args=[self.project.id]))
         self.assertContains(response, f'/detectors#project={self.project.id}')
 
     def test_authenticated_pages_use_unified_saas_shell_and_pagehead(self):
-        for name in ('home', 'inspections-page', 'ai-settings', 'docs-page', 'dashboard', 'access-page'):
+        for name in ('inspections-page', 'ai-settings', 'docs-page', 'dashboard', 'access-page'):
             with self.subTest(page=name):
                 response = self.client.get(reverse(name))
                 self.assertEqual(response.status_code, 200)

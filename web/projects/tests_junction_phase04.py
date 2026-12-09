@@ -181,8 +181,9 @@ class ConflictAnalysisTests(Phase04Base):
 
     def test_the_pages_render(self):
         page = self.client.get("/junction/recorded")
-        self.assertContains(page, 'data-testid="jr-conflicts"')
-        self.assertContains(page, "Estimated path to the horizon")
+        # The operator dashboard follows the brief: no separate possible-conflict panel, a timeline instead.
+        self.assertNotContains(page, 'data-testid="jr-conflicts"')
+        self.assertContains(page, 'data-testid="jr-timeline"')
         self.assertContains(self.client.get("/junction/incidents"), 'id="aci-observations-help"')
 
 

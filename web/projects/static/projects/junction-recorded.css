@@ -75,16 +75,20 @@
 }
 #jr-vehicle-list { max-height: 440px; overflow-y: auto; padding: 2px 4px 2px 2px; overscroll-behavior: contain; }
 
-/* Phase 04: trails, estimated paths and possible conflicts. */
-.jr-key--trail { width: 18px; height: 0; border: 0; border-top: 2px solid var(--c-text-2); border-radius: 0; background: none; }
-.jr-key--path { width: 18px; height: 0; border: 0; border-top: 2px dashed var(--c-warn); border-radius: 0; background: none; }
-.jr-key--conflict { width: 18px; height: 0; border: 0; border-top: 2px dotted var(--c-bad); border-radius: 0; background: none; }
-.jr-conflicts-body { display: grid; gap: 12px; }
-.jr-undecided { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.jr-undecided li { overflow-wrap: anywhere; color: var(--c-text-2); }
-.jr-object--conflict { border-left: 3px solid var(--c-bad); }
-.jr-object--estimate { border-left: 3px dashed var(--c-bad); }
-.jr-explanation { overflow-wrap: anywhere; }
+/* Operator dashboard: side column and incident timeline. */
+.jr-side { display: grid; gap: 16px; min-width: 0; align-content: start; }
+.jr-timeline { min-width: 0; }
+.jr-timeline-list { list-style: none; margin: 0; padding: 4px 16px 16px; display: grid; gap: 0; max-height: 420px; overflow-y: auto; overscroll-behavior: contain; }
+.jr-timeline-list:empty { display: none; }
+.jr-tl { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; padding: 10px 0 12px 16px; border-left: 2px solid var(--c-line-strong); }
+.jr-tl::before { content: ""; position: absolute; left: -6px; top: 14px; width: 10px; height: 10px; border: 2px solid var(--c-warn); border-radius: 50%; background: var(--c-surface); }
+.jr-tl--resolved { border-left-color: var(--c-ok-line); }
+.jr-tl--resolved::before { border-color: var(--c-ok); background: var(--c-ok); }
+.jr-tl-time { font: 600 12px/1.5 var(--font-mono); color: var(--c-text-2); font-variant-numeric: tabular-nums; }
+.jr-tl-stage { font: 600 11px/1.5 var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--c-text-3); }
+.jr-tl-text { grid-column: 1 / -1; margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; overflow-wrap: anywhere; }
+.jr-tl-status { grid-column: 1 / -1; justify-self: start; margin-top: 4px; white-space: normal; text-transform: none; letter-spacing: 0; font-size: 12px; }
+.jr-tl-detail { grid-column: 1 / -1; margin: 2px 0 0; font-size: 12px; overflow-wrap: anywhere; }
 
 /* Phases 05-06: lane states, queues and forecasts. Marks also carry words, never colour alone. */
 .jr-lanes-body { display: grid; gap: 14px; }

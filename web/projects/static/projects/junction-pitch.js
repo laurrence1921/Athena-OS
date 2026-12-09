@@ -150,14 +150,17 @@
     setText(responseState, verified ? 'Closed' : ready ? 'Ready to verify' : responseRecorded ? 'Monitoring'
       : incidentOpen ? 'Needs review' : 'Idle');
 
+    // One incident chain: every entry stays Ongoing until the operator confirms clearance, then shows how it ended.
+    const resolution = verified ? 'Resolved \u2014 cleared after diversion and removal' : 'Ongoing';
+    const lower = text => text.charAt(0).toLowerCase() + text.slice(1);
     const events = [
-      [forecast.time, 'Spillback forecast', `${forecast.target} · ${forecast.estimate.label}`, true],
-      [incident.time, 'Blocked-access alert', `${incident.track} stopped for ${incident.threshold} s in the protected zone`, true],
-      [arrival.time, 'Ambulance approaching', `${arrival.track} · estimated arrival ${seconds(arrival.estimate.seconds)}`, true],
-      [run.response_time, 'Response recorded', recommendation.action, responseRecorded],
-      [clearance.time, 'Clearance hold met', `Lane observed clear for ${clearance.hold} s`, ready],
-      [clearance.time, 'Incident closed', 'Operator confirmed clearance', verified],
-    ].filter(([at, , , occurred]) => occurred && time >= at).reverse();
+      [forecast.time, `Queue growth flagged near ${lower(forecast.target)}`, `Estimated time to turn-in ${forecast.estimate.label}`, true],
+      [incident.time, `Van stopped in emergency lane \u2014 incident candidate`, `${incident.track} stopped for ${incident.threshold} s in the protected zone`, true],
+      [arrival.time, `Ambulance detected, ETA ${seconds(arrival.estimate.seconds)}`, `${arrival.track} \u00b7 estimated arrival ${arrival.estimate.range.join('\u2013')} s`, true],
+      [run.response_time, `Recommended: ${lower(recommendation.action)}`, 'Response recorded for review', responseRecorded],
+      [clearance.time, 'Clearance confirmed', `Lane observed clear for ${clearance.hold} s`, verified],
+    ].filter(([at, , , occurred]) => occurred && time >= at).reverse()
+      .map(([at, event, proof]) => [at, event, proof, resolution]);
 
     const key = JSON.stringify(events);
     if (key === previousLog) return;
@@ -165,14 +168,15 @@
     if (!events.length) {
       const row = document.createElement('tr');
       const cell = row.insertCell();
-      cell.colSpan = 3;
+      cell.colSpan = 4;
       cell.textContent = 'Activity appears as the replay reaches each event.';
       log.replaceChildren(row);
       return;
     }
-    log.replaceChildren(...events.map(([at, event, proof]) => {
+    log.replaceChildren(...events.map(([at, event, proof, status]) => {
       const row = document.createElement('tr');
-      for (const value of [seconds(at), event, proof]) row.insertCell().textContent = value;
+      for (const value of [seconds(at), event, proof, status]) row.insertCell().textContent = value;
+      row.dataset.status = status === 'Ongoing' ? 'ongoing' : 'resolved';
       return row;
     }));
   }

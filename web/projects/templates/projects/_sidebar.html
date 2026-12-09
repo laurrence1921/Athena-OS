@@ -4,21 +4,15 @@
     <button class="sb-menu" id="sb-menu" type="button" aria-expanded="false" aria-controls="sb-panel" aria-label="Open the menu" data-testid="sidebar-menu-toggle">{% icon "menu" 22 %}</button>
   </div>
   <div class="sb-panel" id="sb-panel">
-    <a class="sb-cta" href="{% url 'inspect-new' %}" data-testid="nav-new-inspection-button">{% icon "plus" 18 %}New inspection</a>
     <nav class="sb-nav" aria-label="Main navigation">
-      <p class="sb-group">Inspect</p>
-      <a href="/" data-testid="nav-home-link"{% if nav == "home" %} aria-current="page"{% endif %}>{% icon "home" 18 %}Home</a>
-      <a href="{% url 'inspections-page' %}" data-testid="nav-inspections-link"{% if nav == "inspections" %} aria-current="page"{% endif %}>{% icon "list" 18 %}Inspections</a>
-      <p class="sb-group">Build</p>
-      <a href="{% url 'dashboard' %}" data-testid="nav-detectors-link"{% if nav == "detectors" %} aria-current="page"{% endif %}>{% icon "detector" 18 %}Custom detectors</a>
-      <a href="{% url 'operations-page' %}" data-testid="nav-operations-link"{% if nav == "operations" %} aria-current="page"{% endif %}>{% icon "activity" 18 %}People counting</a>
-      <a href="{% url 'junction-page' %}" data-testid="nav-junction-link"{% if nav == "junction" %} aria-current="page"{% endif %}>{% icon "activity" 18 %}Junction Zero</a>
+      <p class="sb-group">Junction Zero</p>
+      <a href="{% url 'junction-page' %}" data-testid="nav-junction-link"{% if nav == "junction" %} aria-current="page"{% endif %}>{% icon "home" 18 %}Overview</a>
+      <a href="{% url 'junction-pitch' %}" data-testid="nav-junction-pitch-link"{% if nav == "junction-pitch" %} aria-current="page"{% endif %}>{% icon "scan" 18 %}Pitch walkthrough</a>
+      <a href="{% url 'junction-simulation' %}" data-testid="nav-junction-simulation-link"{% if nav == "junction-simulation" %} aria-current="page"{% endif %}>{% icon "activity" 18 %}Simulation</a>
+      <a href="{% url 'junction-recorded' %}" data-testid="nav-junction-recorded-link"{% if nav == "junction-recorded" %} aria-current="page"{% endif %}>{% icon "layers" 18 %}Operator dashboard</a>
       <a href="{% url 'junction-incidents' %}" data-testid="nav-junction-incidents-link"{% if nav == "junction-incidents" %} aria-current="page"{% endif %}>{% icon "alert" 18 %}Incident review</a>
-      <p class="sb-group">Settings</p>
-      <a href="{% url 'ai-settings' %}" data-testid="nav-ai-settings-link"{% if nav == "ai" %} aria-current="page"{% endif %}{% if nav == "new" %} target="_blank" rel="noopener" aria-label="AI model (opens in a new tab)"{% endif %}>{% icon "cpu" 18 %}AI model<span class="sb-dot" data-ai-dot title="Checking the AI model…"></span></a>
-      {% if athena_access.can_administer %}<a href="{% url 'access-page' %}" data-testid="nav-access-link"{% if nav == "access" %} aria-current="page"{% endif %}>{% icon "shield" 18 %}Access</a>{% endif %}
-      <p class="sb-group">Learn</p>
-      <a href="{% url 'docs-page' %}" data-testid="nav-docs-link"{% if nav == "docs" %} aria-current="page"{% endif %}>{% icon "book" 18 %}Docs wiki</a>
+      {% if athena_access.can_administer %}<p class="sb-group">Administration</p>
+      <a href="{% url 'access-page' %}" data-testid="nav-access-link"{% if nav == "access" %} aria-current="page"{% endif %}>{% icon "shield" 18 %}Access</a>{% endif %}
     </nav>
     <div class="sb-foot">
       <button class="sb-theme" type="button" data-theme-toggle data-testid="header-theme-toggle-button" aria-pressed="false">{% icon "moon" 18 %}<span data-theme-label>Control-room mode</span><span class="sb-switch" aria-hidden="true"></span></button>

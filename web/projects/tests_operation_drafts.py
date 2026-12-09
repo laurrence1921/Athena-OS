@@ -146,7 +146,6 @@ class OperationDraftTests(TestCase):
         )
 
     def test_draft_setup_is_reachable_and_makes_its_limit_clear(self):
-        self.assertContains(self.client.get("/"), 'href="/operations"')
         page = self.client.get("/operations")
         self.assertEqual(page.status_code, 200)
         self.assertContains(page, "People counting drafts")

@@ -12,18 +12,16 @@ from copy import deepcopy
 from pathlib import Path
 
 
+# The five storyboard scenarios of the Junction Zero Solution Brief, in prototype order. Other prepared replays
+# stay on disk for the offline scripts but are never offered or served.
 _SUMO_SCENARIOS = {
-    "normal-traffic": "Normal traffic",
-    "blocked-access": "Blocked access",
-    "permitted-stop": "Permitted stop",
-    "approaching-conflict": "Approaching conflict",
-    "car-breakdown": "Car breakdown with traffic",
-    "signal-queue": "Queue at a red signal",
-    "growing-queue": "Growing queue behind a breakdown",
-    "ambulance-blocked": "Ambulance at blocked access",
-    "junction-zero-full": "Full demonstration: driver moves",
-    "junction-zero-full-failed": "Full demonstration: driver does not move",
+    "normal-traffic": "01 Normal conditions",
+    "growing-queue": "02 Emerging congestion",
+    "blocked-access": "03 Vehicle stalled",
+    "ambulance-blocked": "04 Ambulance approaching",
+    "junction-zero-full": "05 Coordinated response",
 }
+DEFAULT_SCENARIO = "normal-traffic"
 _SUMO_REPLAYS = Path(__file__).resolve().parent / "static" / "projects" / "sumo-replays"
 
 
@@ -103,39 +101,8 @@ def example_scene() -> dict:
     return deepcopy(_EXAMPLE_SCENE)
 
 
-def simulation_scene() -> dict:
-    """Describe a local scripted demonstration, with no camera observations."""
-    scene = example_scene()
-    scene["origin"] = "simulation"
-    scene["title"] = "Hospital access simulation"
-    scene["timestamp_label"] = "Simulated time"
-    scene["view"] = {"zoom": 1.6, "target": {"x": 0, "z": -12}}
-    scene["coordinate_system"]["description"] = "Assumed dimensions for a scripted simulation. No camera calibration."
-    scene["simulation"] = {
-        "source": "scripted",
-        "duration_seconds": 48,
-        "stop_seconds": 5,
-        "clear_seconds": 3,
-        "prediction_seconds": 5,
-        "description": "A van stops in protected access. A car approaches, waits, and proceeds after the van reverses away.",
-        "chapters": [
-            {"time": 0, "label": "Arrival"},
-            {"time": 12, "label": "Blocked access"},
-            {"time": 19, "label": "Conflict warning"},
-            {"time": 34, "label": "Clearance"},
-        ],
-    }
-    for vehicle in scene["vehicles"]:
-        vehicle["description"] = "Scripted vehicle movement. Not a camera detection."
-    scene["incidents"][0].update(
-        name="Simulated blocked access", status="Not raised", active=False,
-        description="A local rule will flag a simulated van that stops in the protected zone.",
-    )
-    return scene
-
-
 def simulation_scenarios() -> list[dict[str, str]]:
-    """List the prepared SUMO replays available to the scenario selector."""
+    """List the five brief scenarios offered by the scenario selector."""
     return [{"id": key, "name": name} for key, name in _SUMO_SCENARIOS.items()]
 
 

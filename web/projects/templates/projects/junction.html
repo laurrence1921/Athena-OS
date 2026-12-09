@@ -7,21 +7,21 @@
     <div>
       <p class="a-eyebrow">Safer urban mobility</p>
       <h1 class="a-h1">Junction Zero</h1>
-      <p class="a-lead">{% if sumo_enabled %}Traffic scenarios, alerts, and local review.{% elif simulation_enabled %}Traffic scenarios, alerts, and local review.{% else %}A shared view of hospital access. Explore the junction and inspect the example objects.{% endif %}</p>
+      <p class="a-lead">{% if simulation_enabled %}The five storyboard scenarios for safer emergency access at the hospital entrance.{% else %}A shared view of hospital access. Explore the junction and inspect the example objects.{% endif %}</p>
     </div>
     <div class="junction-page-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-pitch' %}">Pitch walkthrough</a><a class="a-btn a-btn--sm" href="{% if simulation_enabled %}{% url 'junction-page' %}{% else %}{% url 'junction-simulation' %}{% endif %}">{% if simulation_enabled %}Static view{% else %}Run simulation{% endif %}</a><span class="a-chip a-chip--attention" data-testid="junction-example-badge">{% if simulation_enabled %}Simulation only{% else %}Illustrative example{% endif %}</span></div>
   </header>
 
   <div class="a-note a-note--warn junction-source-note" data-testid="junction-source-notice">
     {% icon "info" 20 %}
-    <div>{% if simulation_enabled %}<p><strong>{% if sumo_enabled %}SUMO replay. No camera or AI detector.{% else %}Simulation only. No camera or AI detector.{% endif %}</strong> {% if sumo_enabled %}SUMO generated these vehicle paths. The browser replays the prepared data.{% else %}Vehicle paths use assumed positions and speeds.{% endif %}</p><p>Review actions stay in this browser session. They do not create real incident records.</p>{% else %}<p><strong>No camera connected.</strong> The layout, vehicle positions, and incident marker are examples.</p><p>This view does not detect vehicles or confirm incidents.</p>{% endif %}</div>
+    <div>{% if simulation_enabled %}<p><strong>SUMO replay. No camera or AI detector.</strong> SUMO generated these vehicle paths. The browser replays the prepared data.</p><p>Review actions stay in this browser session. They do not create real incident records.</p>{% else %}<p><strong>No camera connected.</strong> The layout, vehicle positions, and incident marker are examples.</p><p>This view does not detect vehicles or confirm incidents.</p>{% endif %}</div>
   </div>
 
   <dl class="junction-summary" aria-label="Example scene contents">
     <div><dt>{% if simulation_enabled %}Simulated vehicles{% else %}Example vehicles{% endif %}</dt><dd data-testid="junction-vehicle-count">{{ scene_data.vehicles|length }}</dd></div>
     <div><dt>Protected zones</dt><dd>{{ scene_data.layout.zones|length }}</dd></div>
     <div><dt>Camera positions</dt><dd>{{ scene_data.layout.cameras|length }}</dd></div>
-    <div><dt>Source</dt><dd class="junction-summary-word">{% if sumo_enabled %}SUMO replay{% elif simulation_enabled %}Scripted simulation{% else %}Example snapshot{% endif %}</dd></div>
+    <div><dt>Source</dt><dd class="junction-summary-word">{% if simulation_enabled %}SUMO replay{% else %}Example snapshot{% endif %}</dd></div>
   </dl>
 
   <div class="junction-grid">
@@ -59,8 +59,7 @@
         <form method="get" action="{% url 'junction-simulation' %}" class="junction-playback-row junction-scenario-form" data-testid="simulation-scenario-form">
           <label class="a-label" for="simulation-scenario">Scenario</label>
           <select class="a-select junction-scenario-select" id="simulation-scenario" name="scenario" data-testid="simulation-scenario-select">
-            <option value=""{% if not selected_scenario %} selected{% endif %}>Scripted access demonstration</option>
-            {% for scenario in scenario_choices %}<option value="{{ scenario.id }}"{% if scenario.id == selected_scenario %} selected{% endif %}>SUMO · {{ scenario.name }}</option>{% endfor %}
+            {% for scenario in scenario_choices %}<option value="{{ scenario.id }}"{% if scenario.id == selected_scenario %} selected{% endif %}>{{ scenario.name }}</option>{% endfor %}
           </select>
           <button type="submit" class="a-btn a-btn--sm" data-testid="simulation-scenario-load">Load</button>
         </form>
@@ -91,12 +90,12 @@
     <aside class="a-card junction-selection" aria-labelledby="junction-selection-heading">
       {% if simulation_enabled %}
       <section class="junction-review" aria-labelledby="simulation-review-heading">
-        <div class="a-card-head"><h2 class="a-h2" id="simulation-review-heading">Blocked-access review</h2></div>
+        <div class="a-card-head"><h2 class="a-h2" id="simulation-review-heading">Review and respond</h2></div>
         <div class="a-card-body">
-          {% if sumo_enabled %}<p class="a-help" data-testid="simulation-scenario-description">{{ scene_data.simulation.description }}</p>{% endif %}
+          <p class="a-help" data-testid="simulation-scenario-description">{{ scene_data.simulation.description }}</p>
           <p class="junction-review-state" id="simulation-review-state" data-testid="simulation-review-state" role="status" aria-live="polite">No alert</p>
           <p id="simulation-stage" data-testid="simulation-stage">Ready to run.</p>
-          <p class="a-help" id="simulation-evidence" data-testid="simulation-evidence">{% if sumo_enabled %}Evidence comes from prepared SUMO positions.{% else %}Evidence comes from scripted positions.{% endif %}</p>
+          <p class="a-help" id="simulation-evidence" data-testid="simulation-evidence">Evidence comes from prepared SUMO positions.</p>
           <p class="junction-conflict" id="simulation-conflict" data-testid="simulation-conflict" role="status" aria-live="polite">No conflict warning</p>
           <div class="junction-review-actions" role="group" aria-label="Simulated review actions">
             <button type="button" class="a-btn a-btn--primary a-btn--sm" data-simulation-action="confirm" data-testid="simulation-confirm" disabled>Confirm example</button>
@@ -121,7 +120,7 @@
         </dl>
         <div class="junction-evidence-note">
           {% icon "video" 20 %}
-          <div><strong>{% if simulation_enabled %}Simulation source{% else %}Source footage{% endif %}</strong><p>{% if sumo_enabled %}Positions come from a generated SUMO replay. Rules check zone occupancy, stopping time, and estimated proximity.{% elif simulation_enabled %}Positions come from a scripted scenario. Rules check zone occupancy, stopping time, and estimated proximity.{% else %}No recording is attached to this example. Camera evidence will be added in a later phase.{% endif %}</p></div>
+          <div><strong>{% if simulation_enabled %}Simulation source{% else %}Source footage{% endif %}</strong><p>{% if simulation_enabled %}Positions come from a generated SUMO replay. Rules check zone occupancy and stopping time.{% else %}No recording is attached to this example. Camera evidence will be added in a later phase.{% endif %}</p></div>
         </div>
       </div>
     </aside>

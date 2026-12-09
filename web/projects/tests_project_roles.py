@@ -204,7 +204,7 @@ class WhatThePageAndMeSayTests(ProjectRoleBase):
     def test_the_console_carries_the_per_project_roles_for_the_script(self) -> None:
         user = self.users["trainer"]
         self.give(user, self.project, "viewer")
-        tag = self.body_tag(user, "/")
+        tag = self.body_tag(user, "/detectors")
         self.assertIn('data-role="trainer"', tag)  # console-wide
         match = re.search(r'data-project-roles="([^"]*)"', tag)
         self.assertIsNotNone(match, tag)
@@ -214,9 +214,9 @@ class WhatThePageAndMeSayTests(ProjectRoleBase):
         self.assertEqual(roles[str(self.project.id)], {"role": "viewer", "title": "Viewer", "label": False, "train": False, "approve": False})
 
     def test_no_marker_when_there_are_no_project_roles(self) -> None:
-        self.assertNotIn("data-project-roles", self.body_tag(self.users["trainer"], "/"))
+        self.assertNotIn("data-project-roles", self.body_tag(self.users["trainer"], "/detectors"))
         self.give(self.admin, self.project, "viewer")  # a superuser is never lowered, so nothing to tell the page
-        self.assertNotIn("data-project-roles", self.body_tag(self.admin, "/"))
+        self.assertNotIn("data-project-roles", self.body_tag(self.admin, "/detectors"))
 
 
 # ---------------------------------------------------------------------------------------
@@ -449,9 +449,9 @@ class AccessScreenTests(ProjectRoleBase):
 
     def test_the_console_links_to_the_screen_for_administrators_only(self) -> None:
         link = 'href="/access"'
-        self.assertIn(link, self.as_user("superuser").get("/").content.decode())
+        self.assertIn(link, self.as_user("superuser").get("/junction").content.decode())
         for who in ("approver", "trainer", "viewer"):
-            self.assertNotIn(link, self.as_user(who).get("/").content.decode(), who)
+            self.assertNotIn(link, self.as_user(who).get("/junction").content.decode(), who)
 
     def test_the_scripts_are_served_and_hold_no_secrets(self) -> None:
         from pathlib import Path

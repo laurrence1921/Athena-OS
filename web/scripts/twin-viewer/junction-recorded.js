@@ -1,14 +1,10 @@
-/* Junction Zero phases 03-04: recorded, camera-mapped junction page.
+/* Junction Zero operator dashboard: the five brief scenarios on recorded, camera-mapped footage.
    Data comes from the owner-scoped JSON API. Positions are drawn only as a snapshot returns them
-   (no interpolation). Phase 04 adds the conflict rule's estimates for the same time: observed
-   trails (measurements) and dashed estimated paths (estimates), kept visibly apart.
+   (no interpolation). The incident timeline is fetched once per scenario and filtered by the playback time.
    Zoom and pan change the view, never the data. */
-import { attachConflictLayer } from './junction-conflict-layer.js';
+import { briefMatchSets, normalizeTimeline, timelineAt } from './junction-brief.js';
 import { attachLaneLayer } from './junction-lane-layer.js';
 import { LEGEND, ZONE_WORDS, arrivalWords, forecastWords, normalizeLanesAt } from './junction-lane-model.js';
-import {
-  PAIR_STATUS_WORDS, REASON_WORDS, conflictVehicleIds, normalizeConflictsAt, undecidedSummary,
-} from './junction-conflict-model.js';
 import { createJunctionRenderer } from './junction-renderer.js';
 import { attachRecordedLayer } from './junction-recorded-layer.js';
 import {
@@ -25,14 +21,11 @@ if (root) mount(root);
 function mount(root) {
   const $ = id => document.getElementById(id);
   const api = root.dataset.api || '/api/junction/match-sets';
-  const conflictApi = root.dataset.conflictApi || '/api/junction/conflict-analyses';
   const queueApi = root.dataset.queueApi || '/api/junction/queue-analyses';
   const forecastApi = root.dataset.forecastApi || '/api/junction/forecast-analyses';
   const laneStatus = $('jr-lane-status');
-  const conflictStatus = $('jr-conflict-status');
-  const conflictRun = $('jr-conflict-run');
-  const undecidedList = $('jr-undecided-list');
-  const undecidedCount = $('jr-undecided-count');
+  const timelineList = $('jr-timeline-list');
+  const timelineStatus = $('jr-timeline-status');
   const setSelect = $('jr-set');
   const setHelp = $('jr-set-help');
   const errorBox = $('jr-error');
@@ -67,7 +60,6 @@ function mount(root) {
     incidents: [$('jr-incident-list'), $('jr-incident-count')],
     cameras: [$('jr-camera-list'), $('jr-camera-count')],
     gaps: [$('jr-gap-list'), $('jr-gap-count')],
-    warnings: [$('jr-warning-list'), $('jr-warning-count')],
     laneVehicles: [$('jr-lane-vehicle-list'), $('jr-lane-vehicle-count')],
     queues: [$('jr-queue-list'), $('jr-queue-count')],
     forecasts: [$('jr-forecast-list'), $('jr-forecast-count')],
@@ -87,16 +79,15 @@ function mount(root) {
   let selectedId = null;
   let renderer = null;
   let layer = null;
-  let conflictLayer = null;
   let laneLayer = null;
   let laneAnalyses = null;     // { setId, queueId, forecastId, ruleVersion, forecastVersion }
   let lanes = null;            // normalized lane states and estimates at the shown time
   let laneError = '';
-  let analysis = null;         // { id, setId, ruleVersion, warnings } for the shown match set
-  let conflicts = null;        // normalized conflict estimates at the shown time
-  let conflictError = '';
+  let timeline = [];           // normalized timeline entries of the shown scenario
+  let timelineKey = null;      // what the list on screen was built from
   let detailController = null;
   let setToken = 0;
+  const scenarioLabels = new Map(); // match set id to '05 Coordinated response'
   const panels = new Map();    // sourceId → { video, message, status, camera, manual }
   let fetchCount = 0;
 
@@ -104,28 +95,23 @@ function mount(root) {
     load: async ({ setId, time }, signal) => {
       fetchCount += 1;
       root.dataset.fetchCount = String(fetchCount);
-      const wanted = analysis && analysis.setId === setId ? analysis.id : null;
       const laneIds = laneAnalyses && laneAnalyses.setId === setId ? laneAnalyses : null;
       const soft = promise => promise.catch(error => { if (error?.name === 'AbortError') throw error; return { error: error.message }; });
-      const [body, conflictBody, queueBody, forecastBody] = await Promise.all([
+      const [body, queueBody, forecastBody] = await Promise.all([
         getJSON(`${api}/${encodeURIComponent(setId)}/snapshot?t=${time.toFixed(3)}`, signal),
-        wanted
-          ? getJSON(`${conflictApi}/${encodeURIComponent(wanted)}/at?t=${time.toFixed(3)}`, signal)
-            .catch(error => { if (error?.name === 'AbortError') throw error; return { error: error.message }; })
-          : Promise.resolve(null),
         laneIds?.queueId ? soft(getJSON(`${queueApi}/${encodeURIComponent(laneIds.queueId)}/at?t=${time.toFixed(3)}`, signal)) : Promise.resolve(null),
         laneIds?.forecastId ? soft(getJSON(`${forecastApi}/${encodeURIComponent(laneIds.forecastId)}/at?t=${time.toFixed(3)}`, signal)) : Promise.resolve(null),
       ]);
-      return { setId, body, conflictBody, queueBody, forecastBody };
+      return { setId, body, queueBody, forecastBody };
     },
     onStart: () => { root.dataset.snapshotState = 'loading'; },
-    onResult: ({ setId, body: data, conflictBody, queueBody, forecastBody }, request) => {
+    onResult: ({ setId, body: data, queueBody, forecastBody }, request) => {
       if (!detail || setId !== detail.id) return;
       let parsed;
       try { parsed = normalizeSnapshot(data); } catch (error) { return snapshotFailed(error.message); }
       // While playing, a reply for a time we have already left is not shown.
       if (Math.abs(parsed.t - t) > (playing ? PLAY_TOLERANCE_S : 0.05) && Math.abs(request.time - t) > 0.05) return;
-      showSnapshot(parsed, conflictBody, queueBody, forecastBody);
+      showSnapshot(parsed, queueBody, forecastBody);
     },
     onError: error => snapshotFailed(error.message),
   });
@@ -161,24 +147,24 @@ function mount(root) {
 
   async function loadSets() {
     try {
-      const sets = normalizeMatchSetList(await getJSON(api));
+      const sets = briefMatchSets(normalizeMatchSetList(await getJSON(api)));
       setSelect.replaceChildren();
       if (!sets.length) {
-        setSelect.append(new Option('No match sets', ''));
+        setSelect.append(new Option('No scenarios', ''));
         setSelect.disabled = true;
-        setHelp.textContent = 'There are no match sets yet.';
+        setHelp.textContent = 'No Junction Zero scenario has been prepared yet.';
         empty.hidden = false;
         root.dataset.renderState = 'empty';
         return;
       }
       for (const item of sets) {
-        const parts = [item.name];
-        if (item.cameras) parts.push(`${item.cameras} camera${item.cameras === 1 ? '' : 's'}`);
-        if (item.range) parts.push(`${formatSeconds(item.range.end - item.range.start)} common time`);
-        setSelect.append(new Option(parts.join(' · '), item.id));
+        scenarioLabels.set(item.id, item.label);
+        const parts = [item.label];
+        if (item.range) parts.push(formatSeconds(item.range.end - item.range.start));
+        setSelect.append(new Option(parts.join(' \u00b7 '), item.id));
       }
       setSelect.disabled = false;
-      setHelp.textContent = `${sets.length} match set${sets.length === 1 ? '' : 's'}. Changing the set clears the scene.`;
+      setHelp.textContent = 'Five scenarios from the solution brief. Changing the scenario clears the scene.';
       const params = new URLSearchParams(location.search);
       const wanted = params.get('set');
       const initial = sets.some(item => item.id === wanted) ? wanted : sets[0].id;
@@ -186,9 +172,9 @@ function mount(root) {
       const time = Number(params.get('t'));
       loadDetail(initial, params.get('t') !== null && Number.isFinite(time) ? time : null);
     } catch (error) {
-      setSelect.replaceChildren(new Option('Match sets unavailable', ''));
+      setSelect.replaceChildren(new Option('Scenarios unavailable', ''));
       setSelect.disabled = true;
-      setHelp.textContent = 'The match sets could not be loaded.';
+      setHelp.textContent = 'The scenarios could not be loaded.';
       showError(error.message);
       root.dataset.renderState = 'error';
     }
@@ -200,12 +186,13 @@ function mount(root) {
     scheduler.cancel();
     detailController?.abort();
     detailController = new AbortController();
-    clearScene('Loading the match set…');
+    clearScene('Loading the scenario…');
     showError('');
     detail = null;
     selectedId = null;
     resetDetail();
     teardownVideos();
+    resetTimeline();
     root.dataset.renderState = 'loading';
     root.dataset.setId = id;
     setControlsEnabled(false);
@@ -220,12 +207,12 @@ function mount(root) {
       applySource();
       body.hidden = false;
       empty.hidden = true;
-      sceneHeading.textContent = detail.name;
+      sceneHeading.textContent = scenarioLabels.get(id) || detail.name;
       sceneHelp.textContent = `Isometric view · road plane in metres${detail.layoutVersion !== null ? ` · layout version ${detail.layoutVersion}` : ''}`;
       buildScene();
       buildVideos();
       renderCameraList();
-      await loadAnalysis(id, detailController.signal);
+      await loadTimeline(id, detailController.signal);
       await loadLaneAnalyses(id, detailController.signal);
       if (token !== setToken) return;
       if (!detail.range) {
@@ -242,8 +229,8 @@ function mount(root) {
       if (error?.name === 'AbortError' || token !== setToken) return;
       body.hidden = true;
       empty.hidden = false;
-      emptyHeading.textContent = 'Match set unavailable';
-      emptyText.textContent = 'Choose another match set or reload the page.';
+      emptyHeading.textContent = 'Scenario unavailable';
+      emptyText.textContent = 'Choose another scenario or reload the page.';
       showError(error.message);
       root.dataset.renderState = 'error';
     }
@@ -263,7 +250,6 @@ function mount(root) {
 
   function buildScene() {
     layer = null;
-    conflictLayer = null;
     laneLayer = null;
     renderer?.dispose();
     renderer = null;
@@ -283,7 +269,6 @@ function mount(root) {
       });
       layer = attachRecordedLayer(renderer);
       layer?.setZones(detail.layout.zones);
-      conflictLayer = attachConflictLayer(renderer);
       laneLayer = attachLaneLayer(renderer);
       laneLayer?.setZones(detail.layout.zones);
       syncViewState();
@@ -359,6 +344,7 @@ function mount(root) {
     timeOutput.textContent = text;
     scrub.setAttribute('aria-valuetext', `${t.toFixed(1)} seconds common time`);
     root.dataset.time = t.toFixed(3);
+    renderTimeline();
   }
 
   /** Jump to a time: the old markers go at once, then the new snapshot is requested. */
@@ -424,13 +410,9 @@ function mount(root) {
 
   function clearScene(message) {
     snapshot = null;
-    conflicts = null;
     lanes = null;
     layer?.clear();
-    conflictLayer?.clear();
     laneLayer?.clear();
-    undecidedList.replaceChildren();
-    undecidedCount.textContent = '0';
     for (const [list, count] of Object.values(lists)) {
       if (list === lists.cameras[0] && detail) continue;
       list.replaceChildren();
@@ -459,10 +441,9 @@ function mount(root) {
     return { short: tail, long: `Vehicle ${vehicle.id}` };
   }
 
-  function showSnapshot(value, conflictBody = null, queueBody = null, forecastBody = null) {
+  function showSnapshot(value, queueBody = null, forecastBody = null) {
+    value.incidents = value.incidents.filter(incident => incident.kind !== 'possible_conflict');
     snapshot = value;
-    conflicts = null;
-    conflictError = '';
     lanes = null;
     laneError = queueBody?.error || forecastBody?.error || '';
     if (!laneError && (queueBody || forecastBody)) {
@@ -470,11 +451,6 @@ function mount(root) {
     }
     laneLayer?.show(lanes);
     root.dataset.laneState = lanes ? 'ready' : laneAnalyses?.queueId ? 'error' : 'none';
-    if (conflictBody && conflictBody.error) conflictError = conflictBody.error;
-    else if (conflictBody) {
-      try { conflicts = normalizeConflictsAt(conflictBody); } catch (error) { conflictError = error.message; }
-    }
-    conflictLayer?.show(conflicts, conflictVehicleIds(conflicts));
     root.dataset.snapshotState = 'ready';
     root.dataset.snapshotT = value.t.toFixed(3);
     root.dataset.markerCount = String(value.vehicles.length);
@@ -553,7 +529,7 @@ function mount(root) {
         `Seen ${formatSeconds(vehicle.age)} ago · ${vehicle.sources.length} camera source${vehicle.sources.length === 1 ? '' : 's'}`],
       `jr-object--${vehicle.status}${vehicle.stale ? ' jr-object--stale' : ''}`)), 'No vehicle positions at this time.');
     fill('incidents', snapshot.incidents.map(incident => listButton(incident.id, `Incident · ${incident.state.replace(/_/g, ' ')}`,
-      `Incident ${incident.id.slice(0, 8)}`, [incident.kind === 'possible_conflict' ? 'Possible conflict' : zoneName(incident.zoneId)])), 'No incidents at this time.');
+      `Incident ${incident.id.slice(0, 8)}`, [zoneName(incident.zoneId)])), 'No incidents at this time.');
     fill('gaps', snapshot.gaps.map(gap => {
       const item = document.createElement('li');
       item.className = 'jr-gap';
@@ -561,7 +537,6 @@ function mount(root) {
       return item;
     }), 'No track gaps at this time.');
     renderCameraList();
-    renderConflicts();
     renderLanes();
   }
 
@@ -669,166 +644,73 @@ function mount(root) {
     fill('forecasts', rows, lanes.hasForecast ? `No forecast or warning at ${formatSeconds(t)}.` : 'No forecast has been run on this queue analysis.');
   }
 
-  /* ---------- possible conflicts (phase 04) ---------- */
+  /* ---------- incident timeline ---------- */
 
-  function csrfToken() {
-    const match = /(?:^|;\s*)csrftoken=([^;]+)/.exec(document.cookie);
-    return match ? decodeURIComponent(match[1]) : '';
-  }
-
-  async function loadAnalysis(setId, signal) {
-    analysis = null;
-    conflictRun.hidden = true;
-    conflictStatus.textContent = 'Loading the conflict rule…';
-    root.dataset.analysisId = '';
+  async function loadTimeline(setId, signal) {
+    timeline = [];
     try {
-      const data = await getJSON(`${conflictApi}?match_set=${encodeURIComponent(setId)}`, signal);
-      const row = (Array.isArray(data.analyses) ? data.analyses : [])[0];
-      if (row && row.id) {
-        analysis = { id: String(row.id), setId, ruleVersion: String(row.rule_version || ''), warnings: Number(row.warning_count) || 0 };
-        root.dataset.analysisId = analysis.id;
-        conflictStatus.textContent = `Conflict rule ${analysis.ruleVersion}: ${analysis.warnings} warning${analysis.warnings === 1 ? '' : 's'} in this match set. The list shows warnings already raised at this time.`;
-      } else {
-        conflictStatus.textContent = 'The conflict rule has not been run on this match set.';
-        conflictRun.hidden = false;
-      }
+      timeline = normalizeTimeline(await getJSON(`${api}/${encodeURIComponent(setId)}/timeline`, signal));
+      root.dataset.timelineCount = String(timeline.length);
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
-      conflictStatus.textContent = `The conflict rule results could not be loaded. ${error.message}`;
+      timelineStatus.textContent = `The timeline could not be loaded. ${error.message}`;
+      root.dataset.timelineCount = 'error';
     }
   }
 
-  conflictRun.addEventListener('click', async () => {
-    if (!detail) return;
-    conflictRun.disabled = true;
-    conflictStatus.textContent = 'Running the conflict rule on this match set…';
-    try {
-      const response = await fetch(conflictApi, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken() },
-        body: JSON.stringify({ match_set_id: detail.id }),
-      });
-      let data = null;
-      try { data = await response.json(); } catch (_) { data = null; }
-      if (!response.ok) throw new Error(errorSentence(data, `The server could not run the rule (status ${response.status}).`));
-      await loadAnalysis(detail.id);
-      seek(t);
-    } catch (error) {
-      conflictStatus.textContent = `The conflict rule could not run. ${error.message}`;
-    } finally {
-      conflictRun.disabled = false;
-    }
-  });
+  function resetTimeline() {
+    timeline = [];
+    timelineKey = null;
+    delete root.dataset.timelineCount;
+    timelineList.replaceChildren();
+    timelineStatus.textContent = 'Loading the timeline…';
+  }
+
+  /** Redraw only when what is shown changes: the list follows the playback time without a new request. */
+  function renderTimeline() {
+    if (!detail || root.dataset.timelineCount === 'error') return;
+    const shown = timelineAt(timeline, t);
+    const key = shown.map(item => `${item.id}:${item.status}`).join('|');
+    root.dataset.timelineShown = String(shown.length);
+    root.dataset.timelineOngoing = String(shown.filter(item => !item.resolved).length);
+    if (key === timelineKey) return;
+    timelineKey = key;
+    timelineStatus.textContent = shown.length
+      ? `${shown.length} of ${timeline.length} entr${timeline.length === 1 ? 'y' : 'ies'} up to ${formatSeconds(t)}.`
+      : timeline.length ? `Nothing flagged up to ${formatSeconds(t)}.` : 'Nothing was flagged. Vans queue normally and emergency access is clear.';
+    timelineList.replaceChildren(...shown.map(item => {
+      const li = document.createElement('li');
+      li.className = `jr-tl jr-tl--${item.resolved ? 'resolved' : 'ongoing'}`;
+      li.dataset.stage = item.stage;
+      li.dataset.status = item.resolved ? 'resolved' : 'ongoing';
+      const time = document.createElement('time');
+      time.className = 'jr-tl-time';
+      time.textContent = formatSeconds(item.t);
+      const text = document.createElement('p');
+      text.className = 'jr-tl-text';
+      text.textContent = item.text;
+      const status = document.createElement('span');
+      status.className = `a-chip jr-tl-status ${item.resolved ? 'a-chip--clear' : 'a-chip--attention'}`;
+      status.textContent = item.status;
+      const stage = document.createElement('span');
+      stage.className = 'jr-tl-stage';
+      stage.textContent = item.stageLabel;
+      li.append(time, stage, text, status);
+      if (item.detail) {
+        const note = document.createElement('p');
+        note.className = 'a-help jr-tl-detail';
+        note.textContent = item.detail;
+        li.append(note);
+      }
+      return li;
+    }));
+    timelineList.parentElement.dataset.shown = String(shown.length);
+  }
 
   function vehicleName(id) {
     const vehicle = snapshot?.vehicles.find(item => item.id === id);
     if (vehicle) return names.get(id) || shortName(vehicle).long;
     return shortName({ id }).long;
-  }
-
-  function renderConflicts() {
-    if (!analysis) {
-      fill('warnings', [], 'The conflict rule has not been run on this match set.');
-      return;
-    }
-    if (!conflicts) {
-      fill('warnings', [], conflictError ? `Conflict estimates at ${formatSeconds(t)} could not be loaded. ${conflictError}` : 'Waiting for conflict estimates at this time.');
-      return;
-    }
-    const raised = new Set(conflicts.warnings.map(item => item.pair));
-    const items = conflicts.warnings.map(item => listButton(`warning:${item.id}`,
-      `Warning · ${item.incident ? item.incident.stateLabel : 'no incident'}`,
-      `Possible conflict · ${item.labels.join(' × ')}`,
-      [`Raised at ${formatSeconds(item.raisedAt)}${item.closest && item.closest.gap !== null ? ` · closest predicted gap ${formatMetres(item.closest.gap)}` : ''}`,
-        item.endAt !== null ? `Ends at ${formatSeconds(item.endAt)}${item.clearance.clearFrom !== null ? ' · observed clear' : ' · clearance not observed'}` : 'Still open in the recording'],
-      'jr-object--conflict'));
-    for (const pair of conflicts.pairs) {
-      if (pair.status !== 'conflict' || raised.has(pair.key)) continue;
-      items.push(listButton(`pair:${pair.key}`, 'Estimate · not yet a warning',
-        `${vehicleName(pair.a)} × ${vehicleName(pair.b)}`,
-        [`Predicted gap ${formatMetres(pair.gap)} in ${formatSeconds(pair.timeToClosest)}`, 'A warning needs 0.5 s of repeated estimates.'],
-        'jr-object--estimate'));
-    }
-    fill('warnings', items, `No possible conflict is estimated at ${formatSeconds(t)}.`);
-    const summary = undecidedSummary(conflicts);
-    undecidedList.replaceChildren(...(summary.length ? summary.map(row => {
-      const item = document.createElement('li');
-      item.textContent = `${row.count} pair${row.count === 1 ? '' : 's'} · ${row.words}`;
-      return item;
-    }) : [emptyItem('Every pair present at this time was decided.')]));
-    undecidedCount.textContent = String(summary.reduce((total, row) => total + row.count, 0));
-  }
-
-  function conflictVehicle(id) {
-    return conflicts?.vehicles.find(item => item.id === id) || null;
-  }
-
-  function describeVehicle(id) {
-    const item = conflictVehicle(id);
-    const name = `${vehicleName(id)}${item ? ` · ${item.label}` : ''}`;
-    if (!item) return [name, 'No estimate at this time.', ''];
-    const last = item.trail[item.trail.length - 1];
-    const measured = last
-      ? `Measured: last camera position X ${last.road[0].toFixed(1)} m, Z ${last.road[1].toFixed(1)} m at ${formatSeconds(last.t)}.`
-      : 'Measured: no camera position in the last 3 s.';
-    const estimated = item.ok
-      ? `Estimated: ${item.moving ? `${item.speed.toFixed(1)} m/s ± ${(item.sigmaVelocity ?? 0).toFixed(1)} m/s` : 'stopped'}, position ± ${formatMetres(item.sigma)}, from ${item.observations ?? '?'} observations between ${formatSeconds(item.interval?.[0])} and ${formatSeconds(item.interval?.[1])}.`
-      : `Estimated: none. ${item.reason}.`;
-    return [name, measured, estimated];
-  }
-
-  function addVehicleSources(ids) {
-    sourcesWrap.hidden = false;
-    let added = 0;
-    for (const id of ids) {
-      const vehicle = snapshot?.vehicles.find(item => item.id === id);
-      for (const source of vehicle?.sources || []) { sourcesList.append(sourceItem(source)); added += 1; }
-    }
-    if (!added) sourcesList.append(emptyItem('No camera position is shown for these vehicles at this time.'));
-  }
-
-  function renderWarningDetail(item) {
-    detailKind.textContent = 'Possible conflict · estimate';
-    setTitle(`Possible conflict · ${item.labels.join(' × ')}`);
-    detailText.textContent = item.explanation || 'A possible conflict was estimated.';
-    detailText.classList.add('jr-explanation');
-    addDetail('First estimate', formatSeconds(item.firstConflict));
-    addDetail('Warning raised', `${formatSeconds(item.raisedAt)} (after 0.5 s of repeated estimates)`);
-    if (item.closest) addDetail('Closest predicted gap', `${formatMetres(item.closest.gap)} at about ${formatSeconds(item.closest.at)}`);
-    addDetail('Warning ended', item.endAt === null ? 'not yet' : `${formatSeconds(item.endAt)} · ${item.clearance.reason || 'no reason given'}`);
-    addDetail('Observed clear from', item.clearance.clearFrom === null ? 'Not observed for this warning. Leaving view or the end of the footage never counts as clearance.' : formatSeconds(item.clearance.clearFrom));
-    for (const [index, id] of item.vehicleIds.entries()) {
-      const [name, measured, estimated] = describeVehicle(id);
-      addDetail(`Vehicle ${index + 1}`, `${name}. ${measured} ${estimated}`.trim());
-    }
-    addDetail('Incident', item.incident ? `${item.incident.stateLabel} · ${item.incident.id}` : 'Not recorded');
-    addVehicleSources(item.vehicleIds);
-    if (item.incident?.url) {
-      const li = document.createElement('li');
-      const link = document.createElement('a');
-      link.className = 'a-btn a-btn--sm';
-      link.href = item.incident.url;
-      link.textContent = 'Review this warning';
-      link.dataset.testid = 'jr-warning-incident';
-      link.setAttribute('aria-label', `Review warning ${item.incident.id} in incident review`);
-      li.append(link);
-      sourcesList.prepend(li);
-    }
-  }
-
-  function renderPairDetail(pair) {
-    detailKind.textContent = `${PAIR_STATUS_WORDS[pair.status]} · estimate`;
-    setTitle(`${vehicleName(pair.a)} × ${vehicleName(pair.b)}`);
-    detailText.textContent = pair.explanation || REASON_WORDS[pair.code] || pair.reason;
-    detailText.classList.add('jr-explanation');
-    if (pair.gap !== null) addDetail('Predicted gap', `${formatMetres(pair.gap)} in ${formatSeconds(pair.timeToClosest)} (threshold 0.5 m + ${formatMetres(pair.margin)} uncertainty)`);
-    for (const [index, id] of [pair.a, pair.b].entries()) {
-      const [name, measured, estimated] = describeVehicle(id);
-      addDetail(`Vehicle ${index + 1}`, `${name}. ${measured} ${estimated}`.trim());
-    }
-    addDetail('Status', 'Not a warning yet. A warning needs 0.5 s of repeated estimates.');
-    addVehicleSources([pair.a, pair.b]);
   }
 
   function zoneName(id) {
@@ -894,7 +776,6 @@ function mount(root) {
   }
 
   function renderDetail() {
-    detailText.classList.remove('jr-explanation');
     if (!selectedId || !detail) return resetDetail();
     detailList.replaceChildren();
     sourcesList.replaceChildren();
@@ -914,14 +795,6 @@ function mount(root) {
       setTitle(zone.name || zone.id);
       detailText.textContent = zone.description || 'A protected area from the road layout.';
       return;
-    }
-    if (selectedId.startsWith('warning:')) {
-      const item = conflicts?.warnings.find(entry => `warning:${entry.id}` === selectedId);
-      if (item) return renderWarningDetail(item);
-    }
-    if (selectedId.startsWith('pair:')) {
-      const pair = conflicts?.pairs.find(entry => `pair:${entry.key}` === selectedId);
-      if (pair) return renderPairDetail(pair);
     }
     const incident = snapshot?.incidents.find(item => item.id === selectedId);
     if (incident) return renderIncidentDetail(incident);
@@ -991,11 +864,9 @@ function mount(root) {
   function renderIncidentDetail(incident) {
     detailKind.textContent = 'Incident';
     setTitle(`Incident ${incident.id}`);
-    detailText.textContent = incident.kind === 'possible_conflict'
-      ? 'A possible-conflict warning covers this time. Review it in incident review.'
-      : 'An incident from the access rule is open at this time. Review it in incident review.';
+    detailText.textContent = 'An incident from the access rule is open at this time. Review it in incident review.';
     addDetail('State', incident.state.replace(/_/g, ' '));
-    addDetail(incident.kind === 'possible_conflict' ? 'Kind' : 'Zone', incident.kind === 'possible_conflict' ? 'Possible conflict' : zoneName(incident.zoneId));
+    addDetail('Zone', zoneName(incident.zoneId));
     if (incident.pts !== null) addDetail('Local time', formatSeconds(incident.pts));
     if (incident.sourceId) addDetail('Camera', cameraName(incident.sourceId));
     if (incident.url) {

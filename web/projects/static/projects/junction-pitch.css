@@ -387,3 +387,4 @@
   .pitch-ops-metrics dd { font-size: 14px; }
   .pitch-activity th, .pitch-activity td { padding: 6px 8px; }
 }
+.pitch-activity td:last-child:not([colspan]) { font-weight: 600; }

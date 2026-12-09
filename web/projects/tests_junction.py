@@ -11,7 +11,7 @@ from django.test import Client, SimpleTestCase, TestCase
 from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 
-from .junction_data import example_scene, simulation_scenarios, simulation_scene, sumo_scene
+from .junction_data import example_scene, simulation_scenarios, sumo_scene
 from .junction_pitch_demo import CLEAR_MAX, CLEAR_MIN, STOP_MAX, STOP_MIN, pitch_run
 from .tests import grant
 
@@ -115,17 +115,21 @@ class JunctionSimulationTests(TestCase):
         self.client.force_login(self.user)
         self.url = reverse("junction-simulation")
 
-    def test_simulation_is_identified_and_accessible_to_a_signed_in_viewer(self):
+    def test_simulation_opens_on_the_first_brief_scenario(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.context["simulation_enabled"])
+        self.assertEqual(response.context["selected_scenario"], "normal-traffic")
         scene = response.context["scene_data"]
         self.assertEqual(scene["origin"], "simulation")
-        self.assertEqual(scene["simulation"]["duration_seconds"], 48)
-        self.assertFalse(scene["incidents"][0]["active"])
-        self.assertContains(response, "Simulation only. No camera or AI detector.")
+        self.assertContains(response, "SUMO replay. No camera or AI detector.")
         self.assertContains(response, 'data-testid="simulation-play"')
         self.assertContains(response, "They do not create real incident records.")
+        for label in JunctionSumoSceneTests.LABELS:
+            self.assertContains(response, label)
+        for removed in ("signal-queue", "approaching-conflict", "permitted-stop", "car-breakdown", "junction-zero-full-failed"):
+            self.assertNotContains(response, f'value="{removed}"')
+        self.assertNotContains(response, "Scripted access demonstration")
 
     def test_read_only_route_does_not_write_application_records(self):
         with CaptureQueriesContext(connection) as queries:
@@ -140,11 +144,10 @@ class JunctionSimulationTests(TestCase):
         response = Client().get(self.url)
         self.assertRedirects(response, "/login/?next=%2Fjunction%2Fsimulation", fetch_redirect_response=False)
 
-    def test_simulation_configuration_does_not_change_the_static_example(self):
-        original = example_scene()
-        scene = simulation_scene()
+    def test_simulation_route_is_read_only_and_the_example_is_independent(self):
+        scene = example_scene()
         scene["vehicles"][0]["x"] = 500
-        self.assertEqual(example_scene(), original)
+        self.assertNotEqual(example_scene()["vehicles"][0]["x"], 500)
         self.assertEqual(example_scene()["origin"], "illustrative")
         self.assertEqual(resolve(self.url).func.athena_access, {"GET": "view"})
 
@@ -152,15 +155,17 @@ class JunctionSimulationTests(TestCase):
 class JunctionSumoSceneTests(SimpleTestCase):
     """Prepared SUMO files are simulation data, not arbitrary source paths."""
 
-    SCENARIOS = (
-        "normal-traffic", "blocked-access", "permitted-stop", "approaching-conflict", "car-breakdown",
-        # Phase 05-07 evaluation scenes (the ambulance training scene is not offered).
-        "signal-queue", "growing-queue", "ambulance-blocked", "junction-zero-full", "junction-zero-full-failed",
+    # The five storyboard scenarios of the Solution Brief, in prototype order. Nothing else is offered.
+    SCENARIOS = ("normal-traffic", "growing-queue", "blocked-access", "ambulance-blocked", "junction-zero-full")
+    LABELS = (
+        "01 Normal conditions", "02 Emerging congestion", "03 Vehicle stalled", "04 Ambulance approaching",
+        "05 Coordinated response",
     )
-    LONG = {"junction-zero-full": 90, "junction-zero-full-failed": 90}
+    LONG = {"junction-zero-full": 90}
 
     def test_all_selector_choices_resolve_to_identified_simulation_data(self):
         self.assertEqual(tuple(item["id"] for item in simulation_scenarios()), self.SCENARIOS)
+        self.assertEqual(tuple(item["name"] for item in simulation_scenarios()), self.LABELS)
         for scenario in self.SCENARIOS:
             with self.subTest(scenario=scenario):
                 scene = sumo_scene(scenario)
@@ -218,13 +223,12 @@ class JunctionSumoPageTests(TestCase):
                     for query in queries.captured_queries
                 ))
 
-    def test_default_stays_the_scripted_demonstration(self):
-        response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.context["sumo_enabled"])
-        self.assertEqual(response.context["selected_scenario"], "")
-        self.assertEqual(response.context["scene_data"], simulation_scene())
-        self.assertContains(response, "Scripted access demonstration")
+    def test_removed_scenarios_are_not_served(self):
+        for scenario in ("signal-queue", "approaching-conflict", "permitted-stop", "car-breakdown", "junction-zero-full-failed"):
+            with self.subTest(scenario=scenario):
+                self.assertEqual(self.client.get(self.url, {"scenario": scenario}).status_code, 404)
+                with self.assertRaises(ValueError):
+                    sumo_scene(scenario)
 
     def test_invalid_query_values_return_404(self):
         for scenario in ("missing", "../manifest", "/etc/passwd", "normal-traffic.json"):

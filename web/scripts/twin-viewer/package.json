@@ -8,7 +8,7 @@
     "build:preview": "esbuild viewer.js --bundle --minify --format=iife --legal-comments=inline --outfile=../../projects/static/projects/twin-viewer.bundle.js",
     "build:junction": "esbuild junction-viewer.js --bundle --minify --format=iife --legal-comments=inline --outfile=../../projects/static/projects/junction-viewer.bundle.js",
     "build:recorded": "esbuild junction-recorded.js --bundle --minify --format=iife --legal-comments=inline --outfile=../../projects/static/projects/junction-recorded.bundle.js",
-    "test:simulation": "node --test junction-simulation.test.mjs junction-sumo.test.mjs junction-recorded.test.mjs junction-conflict.test.mjs junction-lane.test.mjs"
+    "test:simulation": "node --test junction-simulation.test.mjs junction-sumo.test.mjs junction-recorded.test.mjs junction-brief.test.mjs junction-conflict.test.mjs junction-lane.test.mjs"
   },
   "dependencies": {
     "three": "0.187.0"

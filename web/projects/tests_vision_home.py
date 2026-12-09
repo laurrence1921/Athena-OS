@@ -5,9 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
 
 from .vision import catalog
+from .vision_pages import landing_or_home
 
 STATIC = Path(__file__).resolve().parent / "static" / "projects"
 TEMPLATES = Path(__file__).resolve().parent / "templates" / "projects"
@@ -23,11 +24,19 @@ LANDING_COVERS = {
 
 class LandingCoversOnFrontViewTests(TestCase):
     def setUp(self) -> None:
-        user = get_user_model().objects.create_user("operator")
-        self.client.force_login(user)
+        self.user = get_user_model().objects.create_user("operator")
+        self.client.force_login(self.user)
+
+    def signed_in_home(self):
+        """The generic home is no longer the signed-in start page ("/" opens Junction Zero); render it directly."""
+        request = RequestFactory().get("/")
+        request.user = self.user
+        response = landing_or_home(request)
+        response.client = self.client
+        return response
 
     def test_photo_counting_examples_are_clearly_limited_to_snapshots(self) -> None:
-        home = self.client.get("/")
+        home = self.signed_in_home()
         self.assertContains(home, "Photo inspections explain what is visible in the pictures")
         self.assertContains(home, "not live monitoring or a complete count of arrivals and departures")
         self.assertContains(home, "Train a custom detector")
@@ -58,7 +67,7 @@ class LandingCoversOnFrontViewTests(TestCase):
                 self.assertTrue((STATIC.parent / cover).is_file(), cover)
 
     def test_signed_in_home_shows_those_photos_and_opens_the_matching_check(self) -> None:
-        page = self.client.get("/")
+        page = self.signed_in_home()
         self.assertEqual(page.status_code, 200)
         html = page.content.decode()
         self.assertIn("What do you want to check today?", html)
@@ -80,7 +89,7 @@ class LandingCoversOnFrontViewTests(TestCase):
 
     def test_landing_page_and_home_share_the_same_case_photos(self) -> None:
         landing = (TEMPLATES / "landing.html").read_text()
-        home = self.client.get("/").content.decode()
+        home = self.signed_in_home().content.decode()
         for filename in (
             "refinery-skyline.jpg",
             "parking-aerial.jpg",
@@ -93,9 +102,8 @@ class LandingCoversOnFrontViewTests(TestCase):
                 self.assertIn(filename, home)
 
     def test_home_links_to_docs_wiki_and_docs_page_renders_guides(self) -> None:
-        home_html = self.client.get("/").content.decode()
+        home_html = self.signed_in_home().content.decode()
         self.assertIn('data-testid="home-docs-link"', home_html)
-        self.assertIn('data-testid="nav-docs-link"', home_html)
 
         docs_resp = self.client.get("/docs")
         self.assertEqual(docs_resp.status_code, 200)
@@ -195,7 +203,7 @@ class LandingCoversOnFrontViewTests(TestCase):
         self.assertIn("contentvisibilityautostatechange", landing_js)
 
     def test_home_and_console_surface_outcome_first_training_recipes(self) -> None:
-        home_html = self.client.get("/").content.decode()
+        home_html = self.signed_in_home().content.decode()
         for expected in (
             'data-testid="home-new-model-section"',
             'id="home-outcome-tabs"',

@@ -25,7 +25,7 @@ class WorkflowRoutesStayReachableTests(TestCase):
 
     def test_image_workflow_screens_answer(self):
         pages = {
-            "home": "/",
+            "junction start": "/junction",
             "new inspection": reverse("inspect-new"),
             "inspections list": reverse("inspections-page"),
             "custom detectors (import, annotate, dataset export, Teach, review)": reverse("dashboard"),
@@ -52,25 +52,27 @@ class NavigationLinksTheWorkflowsTests(TestCase):
         grant(self.user, "viewer")
         self.client.force_login(self.user)
 
-    def test_sidebar_links_every_workflow_including_operations(self):
+    def test_sidebar_offers_only_junction_zero(self):
         html = self.client.get("/operations").content.decode()
         for needle in (
-            'data-testid="nav-home-link"',
-            'data-testid="nav-inspections-link"',
-            'data-testid="nav-detectors-link"',
-            'data-testid="nav-operations-link"',
-            'data-testid="nav-ai-settings-link"',
-            'data-testid="nav-docs-link"',
+            'data-testid="nav-junction-link"',
+            'data-testid="nav-junction-pitch-link"',
+            'data-testid="nav-junction-simulation-link"',
+            'data-testid="nav-junction-recorded-link"',
+            'data-testid="nav-junction-incidents-link"',
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, html)
-        # The operations page marks its own sidebar entry as the current page.
-        self.assertIn('data-testid="nav-operations-link" aria-current="page"', html)
+        for unrelated in (
+            "nav-home-link", "nav-inspections-link", "nav-detectors-link", "nav-operations-link",
+            "nav-ai-settings-link", "nav-docs-link", "nav-new-inspection-button",
+        ):
+            with self.subTest(unrelated=unrelated):
+                self.assertNotIn(unrelated, html)
 
-    def test_home_still_links_to_operations_and_detectors(self):
-        html = self.client.get("/").content.decode()
-        self.assertIn("People counting drafts", html)
-        self.assertIn('data-testid="template-card-detectors"', html)
+    def test_signed_in_start_page_is_junction_zero(self):
+        response = self.client.get("/")
+        self.assertRedirects(response, reverse("junction-page"), fetch_redirect_response=False)
 
 
 class TaskLinkedHelpExplainsOperationsTests(TestCase):

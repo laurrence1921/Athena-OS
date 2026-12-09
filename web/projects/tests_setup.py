@@ -41,7 +41,7 @@ class FirstRunSetupTests(TestCase):
             "password_confirm": "StrongPassword!123",
             "ai_mode": "local_qwen",
         })
-        self.assertRedirects(response, "/")
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
 
         user = get_user_model().objects.get(email="owner@athena.local")
         self.assertTrue(user.is_superuser)
@@ -52,9 +52,9 @@ class FirstRunSetupTests(TestCase):
         self.assertEqual(conn.base_url, "http://127.0.0.1:11434/v1")
         self.assertEqual(conn.model, "qwen2.5vl:7b")
 
-        dashboard = self.client.get("/")
-        self.assertEqual(dashboard.status_code, 200)
-        self.assertContains(dashboard, "What do you want to check today?")
+        start = self.client.get("/")  # a signed-in person opens on Junction Zero
+        self.assertRedirects(start, "/junction", fetch_redirect_response=False)
+        self.assertContains(self.client.get("/junction"), "Junction Zero")
 
     def test_setup_is_locked_once_a_user_exists(self) -> None:
         get_user_model().objects.create_user("existing", "existing@athena.local", "StrongPassword!123")

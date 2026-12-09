@@ -49,7 +49,7 @@ class SignInTests(TestCase):
     def test_sign_in_opens_the_console(self) -> None:
         response = self.client.post("/login/", {"username": "annotator", "password": PASSWORD})
         self.assertRedirects(response, "/", fetch_redirect_response=False)
-        console = self.client.get("/")
+        console = self.client.get("/detectors")
         self.assertContains(console, "annotator")
         self.assertContains(console, 'action="/logout/"')
         self.assertEqual(self.client.get("/api/projects").status_code, 200)
@@ -108,7 +108,7 @@ class ConsolePageTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("operator"))
 
     def test_page_sends_a_strict_content_security_policy(self) -> None:
-        policy = self.client.get("/")["Content-Security-Policy"]
+        policy = self.client.get("/detectors")["Content-Security-Policy"]
         self.assertIn("default-src 'none'", policy)
         self.assertIn("script-src 'self'", policy)
         self.assertNotIn("unsafe-inline", policy)
@@ -124,14 +124,14 @@ class ConsolePageTests(TestCase):
                 self.assertNotRegex(html, r"\son[a-z]+=")
 
     def test_page_no_longer_claims_to_be_an_unauthenticated_local_build(self) -> None:
-        html = self.client.get("/").content.decode()
+        html = self.client.get("/detectors").content.decode()
         self.assertNotIn("No login", html)
         self.assertNotIn("Early local build", html)
         self.assertIn('name="csrf-token"', html)
         self.assertRegex(html, r'content="[A-Za-z0-9]{32,}"')
 
     def test_csrf_cookie_is_not_readable_by_scripts(self) -> None:
-        response = self.client.get("/")
+        response = self.client.get("/detectors")
         self.assertTrue(response.cookies["csrftoken"]["httponly"])
 
     def test_autolabel_controls_are_present(self) -> None:
@@ -160,7 +160,7 @@ class ConsolePageTests(TestCase):
     def test_visible_text_avoids_technical_jargon(self) -> None:
         import re
 
-        html = self.client.get("/").content.decode()
+        html = self.client.get("/detectors").content.decode()
         text = re.sub(r"<(script|style)\b.*?</\1>", " ", html, flags=re.S)
         text = re.sub(r"<[^>]+>", " ", text)
         for term in (

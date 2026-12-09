@@ -12,7 +12,7 @@ import json
 import math
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from .models import (
     AccessIncident,
@@ -545,6 +545,34 @@ class MatchAndSnapshotTests(Phase03Base):
         self.assertEqual(van["sources"][0]["incident_ids"], [str(incident.id)])
         self.assertEqual(self.snapshot(self.match["id"], 6.0).json()["incidents"], [])
 
+    def test_timeline_lists_the_incident_candidate_and_stays_ongoing_until_resolved(self):
+        execution = self.west["execution"]
+        AccessIncident.objects.create(
+            operation=execution.bundle.operation, execution=execution, recording=execution.recording,
+            identity_sha256="d" * 64, kind="blocked_access", evidence_status="sufficient", zone_id="access-zone",
+            zone_name="Keep access clear", track_id="t2", label="van", first_seen_pts=1.0, stopped_since_pts=2.0,
+            candidate_pts=3.0, last_observed_pts=5.0, evidence={}, evidence_sha256="c" * 64,
+        )
+        response = self.client.get(f"/api/junction/match-sets/{self.match['id']}/timeline")
+        self.assertEqual(response.status_code, 200)
+        entries = response.json()["entries"]
+        self.assertEqual([item["stage"] for item in entries], ["detect"])
+        entry = entries[0]
+        self.assertEqual(entry["text"], "Van stopped in the emergency lane \u2014 incident candidate")
+        # Nothing resolved it: leaving view is never clearance, so the page shows Ongoing at every time.
+        self.assertIsNone(entry["resolved_t"])
+        self.assertIsNone(entry["resolution"])
+
+    def test_timeline_is_empty_for_normal_conditions_and_private_to_the_owner(self):
+        url = f"/api/junction/match-sets/{self.match['id']}/timeline"
+        self.assertEqual(self.client.get(url).json()["entries"], [])
+        other = get_user_model().objects.create_user("p3-timeline-other")
+        grant(other, "viewer")
+        client = self.client_class()
+        client.force_login(other)
+        self.assertEqual(client.get(url).status_code, 404)
+        self.assertEqual(self.client_class().get(url).status_code, 401)
+
     def test_snapshot_time_is_validated(self):
         url = f"/api/junction/match-sets/{self.match['id']}/snapshot"
         for value in (None, "", "abc", "nan", "inf", "-5", "11.5"):
@@ -610,4 +638,27 @@ class OwnerIsolationTests(Phase03Base):
         client.force_login(viewer)
         response = client.get("/junction/recorded")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["nav"], "junction")
+        self.assertEqual(response.context["nav"], "junction-recorded")
+
+
+class TimelineEmergencyHandoverTests(SimpleTestCase):
+    def test_a_warning_picked_up_under_a_new_track_continues_and_resolves(self):
+        from types import SimpleNamespace
+
+        from .junction_timeline import _forecast_entries
+
+        def warning(wid, raised, end, eta):
+            return {"warning_id": wid, "label": "ambulance", "raised_t": raised, "end_t": end,
+                    "arrival_at_raise": {"seconds": 2.0}, "zone_state_at_raise": "blocked",
+                    "last": {"arrival": {"seconds": eta}}}
+
+        forecast = SimpleNamespace(spillback_warnings=[], emergency_warnings=[
+            warning("e1", 25.4, 29.0, 1.5), warning("e2", 29.0, 32.6, 0.0)])
+        entries = _forecast_entries(forecast, 90.0)
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["t"], 25.4)
+        self.assertEqual(entries[0]["resolution"], "ambulance reached the entrance")
+
+        separate = SimpleNamespace(spillback_warnings=[], emergency_warnings=[
+            warning("e1", 10.0, 12.0, 4.0), warning("e2", 30.0, 32.0, 0.0)])
+        self.assertEqual(len(_forecast_entries(separate, 90.0)), 2)

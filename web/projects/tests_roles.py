@@ -83,7 +83,7 @@ class RoleMatrixTests(RoleBase):
         model_id, run_id = self.model.id, self.model.training_run_id
         observation = f"{api}/inference/apps/{self.app['id']}/observations/{uuid.uuid4()}"
         return [
-            ("read dashboard", "get", "/", None, VIEW),
+            ("read dashboard", "get", "/detectors", None, VIEW),
             ("read projects", "get", "/api/projects", None, VIEW),
             ("read models", "get", f"{api}/models", None, VIEW),
             ("read run", "get", f"{api}/training/runs/{run_id}", None, VIEW),
@@ -172,7 +172,7 @@ class RoleMatrixTests(RoleBase):
         viewer, labeler = self.as_user("viewer"), self.as_user("labeler")
         pid = self.project.id
         for url in (
-            "/",
+            "/detectors",
             "/api/projects",
             f"/api/projects/{pid}/assets",
             f"/api/projects/{pid}/assets/{self.asset.id}/annotations",
@@ -567,6 +567,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "api/junction/match-sets": {"POST": LABEL},
         "api/junction/match-sets/<uuid:match_set_id>": {},
         "api/junction/match-sets/<uuid:match_set_id>/snapshot": {},
+        "api/junction/match-sets/<uuid:match_set_id>/timeline": {},
         "api/junction/lane-geometries": {"POST": LABEL},
         "api/junction/configurations": {"POST": LABEL},
         "api/junction/queue-analyses": {"POST": LABEL},
@@ -916,7 +917,7 @@ urlpatterns = [path("api/forgotten", _forgotten), path("api/declared", _declared
 class ConsoleMarkerTests(RoleBase):
     """The pages carry what the server decided; the scripts only read it, never decide it."""
 
-    def body_tag(self, who: str, url: str = "/") -> str:
+    def body_tag(self, who: str, url: str = "/detectors") -> str:
         html = self.as_user(who).get(url).content.decode()
         return re.search(r"<body[^>]*>", html).group(0)
 
