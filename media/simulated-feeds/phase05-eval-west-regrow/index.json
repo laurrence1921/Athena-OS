@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "origin": "simulated-render",
+  "notice": "Simulated CCTV renders of SUMO replays. Not real camera footage. Variant 0 is for evaluation; other variants are for training.",
+  "renderer": {
+    "version": "1.0.0",
+    "code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0"
+  },
+  "creation_time": "2026-12-08T09:00:00Z",
+  "renders": [
+    {
+      "scenario": "growing-queue",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "growing-queue.camera-west.v0.mp4",
+      "mp4_sha256": "57af21c628b78730eb3d02e38f120dd584f5ad1d6feae674be45425abbe94826",
+      "mp4_bytes": 4450143,
+      "labels": "growing-queue.camera-west.v0.labels.json",
+      "labels_sha256": "3d3301817147cf68a0c8a4c7d0e7057ea6031821bb8d66b21084a83a8e0c316a",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "546b80eaece300a1d915311102618ec75e2de75894249adf009453522eed0731",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "arrival-02",
+          "permitted": false,
+          "start_seconds": 33.2,
+          "end_seconds": 60
+        },
+        {
+          "vehicle_id": "arrival-03",
+          "permitted": false,
+          "start_seconds": 39.9,
+          "end_seconds": 60
+        }
+      ]
+    }
+  ]
+}

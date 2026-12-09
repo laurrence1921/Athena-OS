@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "origin": "simulated-render",
+  "notice": "Simulated CCTV renders of SUMO replays. Not real camera footage. Variant 0 is for evaluation; other variants are for training.",
+  "renderer": {
+    "version": "1.0.0",
+    "code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6"
+  },
+  "creation_time": "2026-12-08T09:00:00Z",
+  "renders": [
+    {
+      "scenario": "approaching-conflict",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "approaching-conflict.camera-west.v0.mp4",
+      "mp4_sha256": "d456a0378c83e1bdea36ee791e9a064751bd48c42f7afa6f21e743ee7701aa05",
+      "mp4_bytes": 4383618,
+      "labels": "approaching-conflict.camera-west.v0.labels.json",
+      "labels_sha256": "0c00fdcf5750ef9b602422294f36434191c6b83deea134939b0ea92f0a143f21",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "cfe56cd13ae8b3e44b5c5a1df8e9198ade654125477d2c11b3ec9a1197dfe505",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 5.5,
+          "end_seconds": 6.4
+        }
+      ]
+    },
+    {
+      "scenario": "approaching-conflict",
+      "camera": "camera-west",
+      "variant": 1,
+      "role": "training",
+      "mp4": "approaching-conflict.camera-west.v1.mp4",
+      "mp4_sha256": "213546fd2832e1942773f596bbe7abb2ce72b3b8b97c533e6b5e95199dc998d0",
+      "mp4_bytes": 4284014,
+      "labels": "approaching-conflict.camera-west.v1.labels.json",
+      "labels_sha256": "ece1f3d6cd56c7dbc98f9b421494904dbcb35bd2c4910a1265894a620a97d2f6",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "cfe56cd13ae8b3e44b5c5a1df8e9198ade654125477d2c11b3ec9a1197dfe505",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 5.5,
+          "end_seconds": 6.4
+        }
+      ]
+    },
+    {
+      "scenario": "approaching-conflict",
+      "camera": "camera-west",
+      "variant": 2,
+      "role": "training",
+      "mp4": "approaching-conflict.camera-west.v2.mp4",
+      "mp4_sha256": "f56fec2584452db44cfd71872c05ae8c8b87d0ccd80c41d6f84eca022bbe734f",
+      "mp4_bytes": 4375274,
+      "labels": "approaching-conflict.camera-west.v2.labels.json",
+      "labels_sha256": "6797d2206d4e3d0a1af110deab3971a841aaeee813164fa10ec07e68013d053d",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "cfe56cd13ae8b3e44b5c5a1df8e9198ade654125477d2c11b3ec9a1197dfe505",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 5.5,
+          "end_seconds": 6.4
+        }
+      ]
+    },
+    {
+      "scenario": "approaching-conflict",
+      "camera": "camera-west",
+      "variant": 3,
+      "role": "training",
+      "mp4": "approaching-conflict.camera-west.v3.mp4",
+      "mp4_sha256": "6bebf61815f164c2585a9aea8d4b8f398d54530ac4d10e558244e31428b15ac2",
+      "mp4_bytes": 4255961,
+      "labels": "approaching-conflict.camera-west.v3.labels.json",
+      "labels_sha256": "6fb1e9b468030c849384547db5f66fea13ee80b6d7a8c65b7a1679db468af115",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "cfe56cd13ae8b3e44b5c5a1df8e9198ade654125477d2c11b3ec9a1197dfe505",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 5.5,
+          "end_seconds": 6.4
+        }
+      ]
+    },
+    {
+      "scenario": "blocked-access",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "blocked-access.camera-west.v0.mp4",
+      "mp4_sha256": "2821abc1e51e3834d36b5d63c9e4024669eb11916ff550b7eee675561af3b33c",
+      "mp4_bytes": 4381730,
+      "labels": "blocked-access.camera-west.v0.labels.json",
+      "labels_sha256": "527000b2efdab4aa6a66d30a04b352707a6e156f78b4c84c2ace1c73fff31573",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "bc9a9e53103e78e508f6f6913e1f6a22e239306a2bb7600c95078b04f782789e",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 3.6,
+          "end_seconds": 23.8
+        }
+      ]
+    },
+    {
+      "scenario": "car-breakdown",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "car-breakdown.camera-west.v0.mp4",
+      "mp4_sha256": "49a6e005eb6c0f2979443ccbe6bda249005d776aba83fcc62e2a97ff5a35b207",
+      "mp4_bytes": 4741695,
+      "labels": "car-breakdown.camera-west.v0.labels.json",
+      "labels_sha256": "0084caabfd2f918b0c20667296624ae6466cc691d570ca506a2ab32099b6696c",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "b173420329c54d35e0f3316b6ab2c9572f05d88849be8252da6a447d43a98cf5",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "breakdown-car",
+          "permitted": false,
+          "start_seconds": 3.8,
+          "end_seconds": 60
+        }
+      ]
+    },
+    {
+      "scenario": "normal-traffic",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "normal-traffic.camera-west.v0.mp4",
+      "mp4_sha256": "08679cdaf08e4327ecbd2431b6a2e92c5e1cdc973d8e403742ea3c863ceabee7",
+      "mp4_bytes": 4380631,
+      "labels": "normal-traffic.camera-west.v0.labels.json",
+      "labels_sha256": "b1dbb32fec53460daccda87451cd1fc3507565115c34e1ba63a80043c6d5ab74",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "9f7c78cf0abfa1fbead5d750b82c782643f2a196e1ce16d45c997356557e53eb",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": []
+    },
+    {
+      "scenario": "normal-traffic",
+      "camera": "camera-west",
+      "variant": 1,
+      "role": "training",
+      "mp4": "normal-traffic.camera-west.v1.mp4",
+      "mp4_sha256": "1a436f09b817b79a5303b1bcd8770e104fa7dbaec68de60f9ce7ee2c04946bbd",
+      "mp4_bytes": 4281259,
+      "labels": "normal-traffic.camera-west.v1.labels.json",
+      "labels_sha256": "65db79202752180f1c9ed5a790867c7ab2d4ee12e42a108a7d4e433c6ef8734e",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "9f7c78cf0abfa1fbead5d750b82c782643f2a196e1ce16d45c997356557e53eb",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": []
+    },
+    {
+      "scenario": "normal-traffic",
+      "camera": "camera-west",
+      "variant": 2,
+      "role": "training",
+      "mp4": "normal-traffic.camera-west.v2.mp4",
+      "mp4_sha256": "99428312ee742cdef503f3283f2e66a6d8311f057c30735e660e334136780180",
+      "mp4_bytes": 4370782,
+      "labels": "normal-traffic.camera-west.v2.labels.json",
+      "labels_sha256": "ea6aba464ca6c28cf455efbe1daee16bece9b4eec90807ff8cdfe3272b0de5a8",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "9f7c78cf0abfa1fbead5d750b82c782643f2a196e1ce16d45c997356557e53eb",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": []
+    },
+    {
+      "scenario": "normal-traffic",
+      "camera": "camera-west",
+      "variant": 3,
+      "role": "training",
+      "mp4": "normal-traffic.camera-west.v3.mp4",
+      "mp4_sha256": "500abb8ceb50eac4a812baa625f4ba5771982bd70e932421e2ba5d6126d644f9",
+      "mp4_bytes": 4250296,
+      "labels": "normal-traffic.camera-west.v3.labels.json",
+      "labels_sha256": "00d72ae013db80087f29f5434b48eca17895b7effedded04aea54a03114fcc03",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "9f7c78cf0abfa1fbead5d750b82c782643f2a196e1ce16d45c997356557e53eb",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": []
+    },
+    {
+      "scenario": "permitted-stop",
+      "camera": "camera-west",
+      "variant": 0,
+      "role": "evaluation",
+      "mp4": "permitted-stop.camera-west.v0.mp4",
+      "mp4_sha256": "2821abc1e51e3834d36b5d63c9e4024669eb11916ff550b7eee675561af3b33c",
+      "mp4_bytes": 4381730,
+      "labels": "permitted-stop.camera-west.v0.labels.json",
+      "labels_sha256": "e02ac6a666d83714bcafabd18f86ca435dadf20d539314cc5d85d26779c8b990",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "784e68ce4ccf14cecfc6388805f5c8c49110f66bac609ab51e4e47c86c07de98",
+      "renderer_code_sha256": "2d9fceb15247eaf79dcc62ce25bd3c63cf3d17f2c8d4cca78a165681dc21ddd6",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": true,
+          "start_seconds": 3.6,
+          "end_seconds": 23.8
+        }
+      ]
+    }
+  ]
+}

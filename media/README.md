@@ -24,8 +24,22 @@ Shared files:
 - `reference-points.camera-west.json`, `reference-points.camera-east.json`: landmark pixel positions in each camera
   (the clicks an operator would make when calibrating).
 
-The `junction-zero-full-failed` and `signal-queue` renders, single-camera variants and training renders are not
-included. Regenerate any of them with `web/scripts/simulated-footage/render.mjs`.
+The other simulated camera feeds (extra scenarios, variants, training and evaluation renders) are in
+`simulated-feeds/`. Regenerate any of them with `web/scripts/simulated-footage/render.mjs`.
+
+## `simulated-feeds/`
+
+Every other simulated camera feed made for the project, with its labels (`*.labels.json`) and manifests, kept in
+the folder layout the pipeline scripts used (`sample-media/<folder>` before). A file byte-identical to one in
+`clips/` is not repeated here. All renders are project-generated simulation (Apache-2.0).
+
+- `simulated/`, `simulated-east/`: single-camera scenario renders and variants, including scenarios not in the
+  brief (`approaching-conflict`, `permitted-stop`, `car-breakdown`).
+- `phase05-two-camera/`: the two-camera `signal-queue` and `junction-zero-full-failed` renders, plus manifest and
+  reference points.
+- `simulated-east-training/`, `phase05-ambulance-training-east/`, `phase05-ambulance-training-west/`: detector
+  training renders.
+- `phase05-eval-east/`, `phase05-eval-west/`, `phase05-eval-west-regrow/`: evaluation renders and labels.
 
 ## `demo/`
 

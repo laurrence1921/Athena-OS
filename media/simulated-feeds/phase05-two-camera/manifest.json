@@ -1,0 +1,195 @@
+{
+ "true_offsets_seconds": {
+  "signal-queue": {
+   "camera-west": 0.0,
+   "camera-east": 2.0
+  },
+  "growing-queue": {
+   "camera-west": 0.0,
+   "camera-east": 2.0
+  },
+  "ambulance-blocked": {
+   "camera-west": 0.0,
+   "camera-east": 2.0
+  },
+  "junction-zero-full": {
+   "camera-west": 0.0,
+   "camera-east": 2.0
+  },
+  "junction-zero-full-failed": {
+   "camera-west": 0.0,
+   "camera-east": 2.0
+  }
+ },
+ "renders": [
+  "signal-queue.camera-west.v0.mp4",
+  "signal-queue.camera-east.v0.mp4",
+  "growing-queue.camera-west.v0.mp4",
+  "growing-queue.camera-east.v0.mp4",
+  "ambulance-blocked.camera-west.v0.mp4",
+  "ambulance-blocked.camera-east.v0.mp4",
+  "junction-zero-full.camera-west.v0.mp4",
+  "junction-zero-full.camera-east.v0.mp4",
+  "junction-zero-full-failed.camera-west.v0.mp4",
+  "junction-zero-full-failed.camera-east.v0.mp4"
+ ],
+ "notes": [
+  "camera-west: 19 reference points in view",
+  "camera-east: 19 reference points in view"
+ ],
+ "landmarks": [
+  {
+   "id": "mouth-west",
+   "name": "Access road mouth, west kerb",
+   "road": [
+    -3.2,
+    -3.2
+   ]
+  },
+  {
+   "id": "mouth-east",
+   "name": "Access road mouth, east kerb",
+   "road": [
+    3.2,
+    -3.2
+   ]
+  },
+  {
+   "id": "zone-nw",
+   "name": "Protected zone, north-west corner",
+   "road": [
+    -3.2,
+    -5.5
+   ]
+  },
+  {
+   "id": "zone-ne",
+   "name": "Protected zone, north-east corner",
+   "road": [
+    3.2,
+    -5.5
+   ]
+  },
+  {
+   "id": "zone-sw",
+   "name": "Protected zone, south-west corner",
+   "road": [
+    -3.2,
+    -18.5
+   ]
+  },
+  {
+   "id": "zone-se",
+   "name": "Protected zone, south-east corner",
+   "road": [
+    3.2,
+    -18.5
+   ]
+  },
+  {
+   "id": "main-n-w20",
+   "name": "Main road north kerb, 20 m west",
+   "road": [
+    -20.0,
+    3.2
+   ]
+  },
+  {
+   "id": "main-n-w10",
+   "name": "Main road north kerb, 10 m west",
+   "road": [
+    -10.0,
+    3.2
+   ]
+  },
+  {
+   "id": "main-n-0",
+   "name": "Main road north kerb, centre",
+   "road": [
+    0.0,
+    3.2
+   ]
+  },
+  {
+   "id": "main-n-e10",
+   "name": "Main road north kerb, 10 m east",
+   "road": [
+    10.0,
+    3.2
+   ]
+  },
+  {
+   "id": "main-n-e20",
+   "name": "Main road north kerb, 20 m east",
+   "road": [
+    20.0,
+    3.2
+   ]
+  },
+  {
+   "id": "main-s-w20",
+   "name": "Main road south kerb, 20 m west",
+   "road": [
+    -20.0,
+    -3.2
+   ]
+  },
+  {
+   "id": "main-s-w10",
+   "name": "Main road south kerb, 10 m west",
+   "road": [
+    -10.0,
+    -3.2
+   ]
+  },
+  {
+   "id": "main-s-e10",
+   "name": "Main road south kerb, 10 m east",
+   "road": [
+    10.0,
+    -3.2
+   ]
+  },
+  {
+   "id": "main-s-e20",
+   "name": "Main road south kerb, 20 m east",
+   "road": [
+    20.0,
+    -3.2
+   ]
+  },
+  {
+   "id": "access-w-12",
+   "name": "Access road west kerb, 12 m south",
+   "road": [
+    -3.2,
+    -12.0
+   ]
+  },
+  {
+   "id": "access-e-12",
+   "name": "Access road east kerb, 12 m south",
+   "road": [
+    3.2,
+    -12.0
+   ]
+  },
+  {
+   "id": "access-w-26",
+   "name": "Access road west kerb, 26 m south",
+   "road": [
+    -3.2,
+    -26.0
+   ]
+  },
+  {
+   "id": "access-e-26",
+   "name": "Access road east kerb, 26 m south",
+   "road": [
+    3.2,
+    -26.0
+   ]
+  }
+ ],
+ "common_time": "camera-west source time (offset 0). East source time + offset = common time."
+}

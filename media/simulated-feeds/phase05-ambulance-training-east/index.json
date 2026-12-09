@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "origin": "simulated-render",
+  "notice": "Simulated CCTV renders of SUMO replays. Not real camera footage. Variant 0 is for evaluation; other variants are for training.",
+  "renderer": {
+    "version": "1.0.0",
+    "code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0"
+  },
+  "creation_time": "2026-12-08T09:00:00Z",
+  "renders": [
+    {
+      "scenario": "ambulance-blocked",
+      "camera": "camera-east",
+      "variant": 1,
+      "role": "training",
+      "mp4": "ambulance-blocked.camera-east.v1.mp4",
+      "mp4_sha256": "2ff8daf04f1cba4beb08ca07a43c7859cce62c56abce42615291c8c74a884bdc",
+      "mp4_bytes": 4815480,
+      "labels": "ambulance-blocked.camera-east.v1.labels.json",
+      "labels_sha256": "e5fcd4e02e660fcc6f4a0f5606aa95a05233caefe7a1191594b03a83856b2a2a",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "efb15cfab2652f4f7a18bccd3e266a12c3788afe1cd5d2729fd15b2c04c07ef4",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 3.6,
+          "end_seconds": 48.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 21.8,
+          "end_seconds": 35.8
+        }
+      ]
+    },
+    {
+      "scenario": "ambulance-blocked",
+      "camera": "camera-east",
+      "variant": 2,
+      "role": "training",
+      "mp4": "ambulance-blocked.camera-east.v2.mp4",
+      "mp4_sha256": "c109a7c96449aa583b82cdfdc066edebb0964957a7332f0576e1969b4c18672c",
+      "mp4_bytes": 4488636,
+      "labels": "ambulance-blocked.camera-east.v2.labels.json",
+      "labels_sha256": "67ae54f07f3e7df2ab46d4d6c06756a00f7d7038f028f37d5782b2a5ae733611",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "efb15cfab2652f4f7a18bccd3e266a12c3788afe1cd5d2729fd15b2c04c07ef4",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 3.6,
+          "end_seconds": 48.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 21.8,
+          "end_seconds": 35.8
+        }
+      ]
+    },
+    {
+      "scenario": "ambulance-blocked",
+      "camera": "camera-east",
+      "variant": 3,
+      "role": "training",
+      "mp4": "ambulance-blocked.camera-east.v3.mp4",
+      "mp4_sha256": "0110c2aaf5917d7c8e6b4569a2d2bb16ac6f265bced66b6d7b4e055d3dab1399",
+      "mp4_bytes": 4722609,
+      "labels": "ambulance-blocked.camera-east.v3.labels.json",
+      "labels_sha256": "ba1bbef5acc21faf4f1792ed8028172b582a187aa59e660ca967183932e08267",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "efb15cfab2652f4f7a18bccd3e266a12c3788afe1cd5d2729fd15b2c04c07ef4",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "van-01",
+          "permitted": false,
+          "start_seconds": 3.6,
+          "end_seconds": 48.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 21.8,
+          "end_seconds": 35.8
+        }
+      ]
+    },
+    {
+      "scenario": "ambulance-traffic",
+      "camera": "camera-east",
+      "variant": 1,
+      "role": "training",
+      "mp4": "ambulance-traffic.camera-east.v1.mp4",
+      "mp4_sha256": "3f3cb656e4dab49b8a31ff88f4526a250e0ac55ab03666d9a2dd3f55678b4876",
+      "mp4_bytes": 5133997,
+      "labels": "ambulance-traffic.camera-east.v1.labels.json",
+      "labels_sha256": "bf52ca3449c82c08e2240df85bc5f2d2f057325892b2c0440abd87cb9ff7af27",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "12ac0ae9e5786100d257722e2166b544770eac99d183a30028cf099a6e40964b",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "car-01",
+          "permitted": false,
+          "start_seconds": 5.8,
+          "end_seconds": 17.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 7.8,
+          "end_seconds": 19.8
+        }
+      ]
+    },
+    {
+      "scenario": "ambulance-traffic",
+      "camera": "camera-east",
+      "variant": 2,
+      "role": "training",
+      "mp4": "ambulance-traffic.camera-east.v2.mp4",
+      "mp4_sha256": "5771e53bfde9993d36c8daa0c209118ce48420accac49aa41c6d7d3a0980f794",
+      "mp4_bytes": 4869296,
+      "labels": "ambulance-traffic.camera-east.v2.labels.json",
+      "labels_sha256": "057e2290e3046b3a573cf246024eb4173d8800cfd8041758ddce32816c09c7af",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "12ac0ae9e5786100d257722e2166b544770eac99d183a30028cf099a6e40964b",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "car-01",
+          "permitted": false,
+          "start_seconds": 5.8,
+          "end_seconds": 17.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 7.8,
+          "end_seconds": 19.8
+        }
+      ]
+    },
+    {
+      "scenario": "ambulance-traffic",
+      "camera": "camera-east",
+      "variant": 3,
+      "role": "training",
+      "mp4": "ambulance-traffic.camera-east.v3.mp4",
+      "mp4_sha256": "58e67b2ab92dd6cd35424190cd0eb77d18bdf98b14ae4ac49fc86f36c193f0a7",
+      "mp4_bytes": 5028026,
+      "labels": "ambulance-traffic.camera-east.v3.labels.json",
+      "labels_sha256": "8c54f72e08d95624ed90960b17cb133d89de32d7f9935704465fdf68df277ce9",
+      "fps": 10,
+      "width": 1280,
+      "height": 720,
+      "frame_count": 600,
+      "duration_seconds": 60,
+      "replay_source_sha256": "12ac0ae9e5786100d257722e2166b544770eac99d183a30028cf099a6e40964b",
+      "renderer_code_sha256": "24b4376b6a31335c54f3873dcb1d2d335cb933b027f43e427403e0ad1bdcbff0",
+      "stopped_in_zone": [
+        {
+          "vehicle_id": "car-01",
+          "permitted": false,
+          "start_seconds": 5.8,
+          "end_seconds": 17.8
+        },
+        {
+          "vehicle_id": "ambulance-01",
+          "permitted": false,
+          "start_seconds": 7.8,
+          "end_seconds": 19.8
+        }
+      ]
+    }
+  ]
+}
