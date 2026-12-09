@@ -9,7 +9,7 @@ Usage (from web/)::
 
     DJANGO_DEBUG=1 ../.venv-web/bin/python scripts/junction_phase05_detect.py \\
         --data-home ../../.athena-data-junction-phase01 --camera camera-west \\
-        --footage ../../sample-media/phase05-two-camera \\
+        --footage ../media/clips \\
         --phase01-report ../../artifacts/junction-zero-phase01/report.json \\
         --report ../../artifacts/junction-zero-phase05/detection-west.json
 """
@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent.parent
-SCENARIOS = ("signal-queue", "growing-queue", "ambulance-blocked", "junction-zero-full", "junction-zero-full-failed")
+SCENARIOS = ("normal-traffic", "growing-queue", "blocked-access", "ambulance-blocked", "junction-zero-full")
 NAMES = {"camera-west": "Camera west", "camera-east": "Camera east"}
 
 

@@ -1,0 +1,138 @@
+1
+00:00:00,250 --> 00:00:01,917
+This is Junction Zero.
+
+2
+00:00:02,137 --> 00:00:07,295
+Let's walk through five hospital-access scenarios, and see what the prototype
+actually
+
+3
+00:00:07,295 --> 00:00:07,725
+shows.
+
+4
+00:00:10,250 --> 00:00:12,141
+We start with normal traffic.
+
+5
+00:00:12,361 --> 00:00:16,233
+Vehicles move through the junction, and hospital access stays clear.
+
+6
+00:00:16,453 --> 00:00:21,406
+The aim is simple: understand what's normal, so a stopped vehicle doesn't
+
+7
+00:00:21,406 --> 00:00:23,057
+automatically become an emergency.
+
+8
+00:00:27,350 --> 00:00:30,027
+Now, watch the queue grow toward the entrance.
+
+9
+00:00:30,247 --> 00:00:34,461
+Ideally, the system would flag that risk before access gets blocked.
+
+10
+00:00:34,681 --> 00:00:38,914
+This recording shows the congestion, but not a successful early warning.
+
+11
+00:00:39,134 --> 00:00:41,332
+That predictive step still needs work.
+
+12
+00:00:49,350 --> 00:00:52,457
+Here, a van stops across the protected corridor.
+
+13
+00:00:52,677 --> 00:00:57,540
+After ten seconds of abnormal dwell, the saved rule raises an incident
+
+14
+00:00:57,540 --> 00:00:57,945
+candidate.
+
+15
+00:00:58,165 --> 00:01:02,453
+That's the difference we're looking for: not just a vehicle stopping, but
+
+16
+00:01:02,453 --> 00:01:03,882
+hospital access being blocked.
+
+17
+00:01:07,350 --> 00:01:10,167
+Then an ambulance approaches the blocked entrance.
+
+18
+00:01:10,387 --> 00:01:15,974
+The saved history records an emergency-access conflict at eighteen point two
+seconds.
+
+19
+00:01:16,194 --> 00:01:20,792
+The next step should be a safe, permitted alternative, coordinated with ground
+
+20
+00:01:20,792 --> 00:01:21,175
+staff.
+
+21
+00:01:21,395 --> 00:01:24,105
+This recording doesn't prove a diversion route.
+
+22
+00:01:27,350 --> 00:01:30,326
+Now, the important part: did the response work?
+
+23
+00:01:30,546 --> 00:01:33,991
+The saved recommendation is to ask the driver to move.
+
+24
+00:01:34,211 --> 00:01:38,776
+The verification record shows access clear for five seconds, from fifty-five point
+
+25
+00:01:38,776 --> 00:01:42,199
+eight to sixty point eight on the shared clock.
+
+26
+00:01:42,419 --> 00:01:46,089
+One camera incident is closed; the other still needs review.
+
+27
+00:01:46,309 --> 00:01:48,977
+Accepting an action isn't proof of clearance.
+
+28
+00:01:54,350 --> 00:01:57,198
+In the companion run, clearance wasn't achieved.
+
+29
+00:01:57,418 --> 00:01:59,492
+The response stays under monitoring.
+
+30
+00:01:59,712 --> 00:02:03,265
+That's why we verify the outcome, and escalate when needed.
+
+31
+00:02:05,350 --> 00:02:10,095
+That's the goal: observe, predict, detect, assess, respond, and verify.
+
+32
+00:02:10,315 --> 00:02:13,366
+These are simulated results, not a field trial.
+
+33
+00:02:13,586 --> 00:02:19,808
+Early prediction, validated alternatives, and measured 5G communication still need
+to be
+
+34
+00:02:19,808 --> 00:02:20,327
+demonstrated.

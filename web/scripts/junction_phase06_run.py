@@ -17,7 +17,7 @@ rule with an aligned clock.
 Usage (from web/)::
 
     DJANGO_DEBUG=1 ../.venv-web/bin/python scripts/junction_phase06_run.py \\
-        --data-home ../../.athena-data-junction-phase01 --footage ../../sample-media/phase05-two-camera \\
+        --data-home ../../.athena-data-junction-phase01 --footage ../media/clips \\
         --phase05-report ../../artifacts/junction-zero-phase05/report.json \\
         --report ../../artifacts/junction-zero-phase06/report.json
 """

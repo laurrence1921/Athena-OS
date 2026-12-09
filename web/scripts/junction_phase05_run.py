@@ -21,7 +21,7 @@ obstruction with vehicles queued behind it; ``normal-traffic`` none).
 Usage (from web/)::
 
     DJANGO_DEBUG=1 ../.venv-web/bin/python scripts/junction_phase05_run.py \\
-        --data-home ../../.athena-data-junction-phase01 --footage ../../sample-media/phase05-two-camera \\
+        --data-home ../../.athena-data-junction-phase01 --footage ../media/clips \\
         --west-report ../../artifacts/junction-zero-phase05/detection-west.json \\
         --east-report ../../artifacts/junction-zero-phase05/detection-east.json \\
         --phase03-report ../../artifacts/junction-zero-two-camera/phase03/report.json \\

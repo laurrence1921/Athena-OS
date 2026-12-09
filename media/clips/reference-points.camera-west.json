@@ -1,0 +1,235 @@
+{
+ "camera": "camera-west",
+ "origin": "simulated: exact projection plus seeded click noise",
+ "click_noise_px": 1.0,
+ "points": [
+  {
+   "landmark_id": "mouth-west",
+   "image": [
+    0.552394,
+    0.503912
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.553352,
+    0.505001
+   ]
+  },
+  {
+   "landmark_id": "mouth-east",
+   "image": [
+    0.534991,
+    0.472125
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.535136,
+    0.471909
+   ]
+  },
+  {
+   "landmark_id": "zone-nw",
+   "image": [
+    0.518033,
+    0.506203
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.517777,
+    0.506624
+   ]
+  },
+  {
+   "landmark_id": "zone-ne",
+   "image": [
+    0.503847,
+    0.471473
+   ],
+   "use": "check",
+   "exact_image": [
+    0.505384,
+    0.473036
+   ]
+  },
+  {
+   "landmark_id": "zone-sw",
+   "image": [
+    0.304524,
+    0.517996
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.305286,
+    0.51632
+   ]
+  },
+  {
+   "landmark_id": "zone-se",
+   "image": [
+    0.330765,
+    0.480431
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.329333,
+    0.479707
+   ]
+  },
+  {
+   "landmark_id": "main-n-w20",
+   "image": [
+    0.865823,
+    0.705577
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.864468,
+    0.704402
+   ]
+  },
+  {
+   "landmark_id": "main-n-w10",
+   "image": [
+    0.70349,
+    0.553537
+   ],
+   "use": "check",
+   "exact_image": [
+    0.703049,
+    0.551465
+   ]
+  },
+  {
+   "landmark_id": "main-n-0",
+   "image": [
+    0.630784,
+    0.482497
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.631131,
+    0.483326
+   ]
+  },
+  {
+   "landmark_id": "main-n-e10",
+   "image": [
+    0.591178,
+    0.444477
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.590433,
+    0.444767
+   ]
+  },
+  {
+   "landmark_id": "main-n-e20",
+   "image": [
+    0.563343,
+    0.419892
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.564252,
+    0.419961
+   ]
+  },
+  {
+   "landmark_id": "main-s-w20",
+   "image": [
+    0.673185,
+    0.724742
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.673447,
+    0.723173
+   ]
+  },
+  {
+   "landmark_id": "main-s-w10",
+   "image": [
+    0.582605,
+    0.559648
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.582785,
+    0.558471
+   ]
+  },
+  {
+   "landmark_id": "main-s-e10",
+   "image": [
+    0.521017,
+    0.447297
+   ],
+   "use": "check",
+   "exact_image": [
+    0.521415,
+    0.446983
+   ]
+  },
+  {
+   "landmark_id": "main-s-e20",
+   "image": [
+    0.507159,
+    0.423278
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.507362,
+    0.421453
+   ]
+  },
+  {
+   "landmark_id": "access-w-12",
+   "image": [
+    0.41421,
+    0.511473
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.414034,
+    0.511358
+   ]
+  },
+  {
+   "landmark_id": "access-e-12",
+   "image": [
+    0.419544,
+    0.477221
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.419079,
+    0.476307
+   ]
+  },
+  {
+   "landmark_id": "access-w-26",
+   "image": [
+    0.173712,
+    0.521943
+   ],
+   "use": "check",
+   "exact_image": [
+    0.173101,
+    0.522351
+   ]
+  },
+  {
+   "landmark_id": "access-e-26",
+   "image": [
+    0.221662,
+    0.48412
+   ],
+   "use": "fit",
+   "exact_image": [
+    0.22123,
+    0.483804
+   ]
+  }
+ ]
+}
