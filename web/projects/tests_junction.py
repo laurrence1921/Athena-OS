@@ -12,6 +12,7 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import resolve, reverse
 
 from .junction_data import example_scene, simulation_scenarios, simulation_scene, sumo_scene
+from .junction_pitch_demo import CLEAR_MAX, CLEAR_MIN, STOP_MAX, STOP_MIN, pitch_run
 from .tests import grant
 
 
@@ -42,6 +43,20 @@ class JunctionSceneTests(SimpleTestCase):
         first["vehicles"].clear()
         first["incidents"][0]["status"] = "confirmed"
         self.assertEqual(example_scene(), original)
+
+
+class JunctionPitchRunTests(SimpleTestCase):
+    def test_every_demo_rule_combination_keeps_the_checkpoints_in_order(self):
+        for stop in range(STOP_MIN, STOP_MAX + 1):
+            for hold in range(CLEAR_MIN, CLEAR_MAX + 1):
+                with self.subTest(stop=stop, hold=hold):
+                    run = pitch_run(stop, hold)
+                    times = [stage["time"] for stage in run["stages"]]
+                    self.assertEqual(times, sorted(set(times)))
+                    incident, clearance = run["incident"], run["clearance"]
+                    self.assertAlmostEqual(incident["time"] - incident["stopped_since"], stop)
+                    self.assertAlmostEqual(clearance["time"] - clearance["from"], hold)
+                    self.assertEqual(clearance["status"], "achieved")
 
 
 class JunctionPageTests(TestCase):

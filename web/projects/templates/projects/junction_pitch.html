@@ -16,7 +16,8 @@
         <span class="pitch-brand-mark">{% icon "activity" 20 %}</span>Junction Zero
       </a>
       <div class="pitch-header-actions">
-        <span class="pitch-source">Illustrative simulation</span>
+        <span class="pitch-source">Simulated traffic</span>
+        <button type="button" class="pitch-button pitch-open-rules" data-pitch-open-rules>{% icon "list" 16 %}Rules</button>
         <button type="button" class="pitch-button pitch-fullscreen" data-pitch-fullscreen hidden>{% icon "scan" 16 %}<span>Full screen</span></button>
       </div>
     </div>
@@ -24,7 +25,7 @@
 
   <main class="pitch-wrap pitch-main">
     <h1>Keep hospital access clear.</h1>
-    <p class="pitch-lead">Follow one incident from the first sign of congestion to verified clearance.</p>
+    <p class="pitch-lead">Set the rules, watch the junction, and verify an operator response.</p>
 
     <nav class="pitch-timeline" aria-label="Walkthrough stages">
       <ol>
@@ -41,23 +42,17 @@
       <figure class="pitch-map" aria-labelledby="pitch-map-title">
         <div class="pitch-map-header">
           <h2 id="pitch-map-title">Hospital approach</h2>
-          <span class="pitch-access" data-pitch-access>{{ stages.0.access }}</span>
+          <span class="pitch-access" data-pitch-access>Access clear</span>
         </div>
         <div class="pitch-map-drawing" aria-hidden="true">
           <div class="pitch-road">
-            <div class="pitch-traffic-lane">
+            <div class="pitch-traffic-lane" data-pitch-lane="traffic">
               <span class="pitch-lane-label">General traffic</span>
-              <div class="pitch-queue">
-                <span class="pitch-vehicle"></span><span class="pitch-vehicle"></span><span class="pitch-vehicle"></span>
-                <span class="pitch-vehicle"></span><span class="pitch-vehicle"></span><span class="pitch-vehicle"></span>
-              </div>
-              <span class="pitch-projection"></span>
+              <span class="pitch-projection" data-pitch-projection hidden></span>
             </div>
-            <div class="pitch-emergency-lane">
+            <div class="pitch-emergency-lane" data-pitch-lane="emergency">
               <span class="pitch-lane-label">Emergency lane</span>
-              <span class="pitch-path"></span>
-              <span class="pitch-vehicle pitch-ambulance"></span>
-              <span class="pitch-vehicle pitch-stalled"></span>
+              <span class="pitch-protected-zone"></span>
             </div>
           </div>
           <div class="pitch-hospital">
@@ -70,35 +65,57 @@
           <span><i class="pitch-key pitch-key-traffic" aria-hidden="true"></i>Traffic</span>
           <span><i class="pitch-key pitch-key-ambulance" aria-hidden="true"></i>Ambulance</span>
           <span><i class="pitch-key pitch-key-stalled" aria-hidden="true"></i>Stalled van</span>
-          <span><i class="pitch-key pitch-key-lane" aria-hidden="true"></i>Emergency lane</span>
+          <span><i class="pitch-key pitch-key-lane" aria-hidden="true"></i>Protected zone</span>
         </figcaption>
       </figure>
 
-      <aside class="pitch-detail" aria-label="What happens at this stage">
-        {% for stage in stages %}
-        <div class="pitch-panel" data-pitch-panel="{{ stage.id }}" data-access="{{ stage.access }}"{% if not forloop.first %} hidden{% endif %}>
-          <p class="pitch-stage-name"><span aria-hidden="true">{{ forloop.counter|stringformat:"02d" }} / 05</span> {{ stage.name }}</p>
-          <h2>{{ stage.title }}</h2>
-          <p class="pitch-summary">{{ stage.summary }}</p>
-          <dl>
-            {% for label, value in stage.evidence %}
-            <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
-            {% endfor %}
-          </dl>
+      <aside class="pitch-detail" aria-label="Pipeline evidence">
+        <div class="pitch-panel">
+          <p class="pitch-stage-name" data-pitch-stage-name>Observe</p>
+          <h2 data-pitch-title>Traffic observations</h2>
+          <p class="pitch-summary" data-pitch-summary>Simulated tracks feed the junction rules.</p>
+          <dl data-pitch-evidence></dl>
+          <button type="button" class="pitch-button pitch-primary pitch-operator-action" data-pitch-operator hidden></button>
         </div>
-        {% endfor %}
       </aside>
     </div>
 
-    <div class="pitch-footer">
-      <button type="button" class="pitch-button pitch-play" data-pitch-play><span>Play walkthrough</span></button>
-      <div class="pitch-footer-nav" aria-label="Walkthrough navigation" role="group">
-        <button type="button" class="pitch-button" data-pitch-prev disabled>{% icon "back" 16 %}Back</button>
-        <button type="button" class="pitch-button pitch-primary" data-pitch-next><span>Next</span>{% icon "arrow" 16 %}</button>
+    <div class="pitch-toolbar">
+      <div class="pitch-clock">
+        <label class="pitch-sr" for="pitch-time">Replay time</label>
+        <input id="pitch-time" type="range" min="0" max="{{ run.duration }}" step="{{ run.step|stringformat:'.1f' }}" value="0" data-pitch-scrub>
+        <output for="pitch-time" data-pitch-time>0.0 / {{ run.duration }} s</output>
+      </div>
+      <div class="pitch-footer">
+        <button type="button" class="pitch-button pitch-play" data-pitch-play><span>Play demo</span></button>
+        <div class="pitch-footer-nav" aria-label="Walkthrough navigation" role="group">
+          <button type="button" class="pitch-button" data-pitch-prev disabled>{% icon "back" 16 %}Back</button>
+          <button type="button" class="pitch-button pitch-primary" data-pitch-next><span>Next</span>{% icon "arrow" 16 %}</button>
+        </div>
       </div>
     </div>
+
+    <details class="pitch-rules" id="pitch-rules"{% if rules.is_bound %} open{% endif %}>
+      <summary><strong>Demo rules</strong><span>{{ run.incident.threshold }} s dwell · {{ run.clearance.hold }} s clear</span></summary>
+      <form method="get" class="pitch-rule-form">
+        {% for field in rules %}
+        <div class="pitch-rule-field">
+          {{ field.label_tag }}
+          {{ field }}
+          <small id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>
+          {{ field.errors }}
+        </div>
+        {% endfor %}
+        <div class="pitch-rule-actions">
+          <button type="submit" class="pitch-button pitch-primary">Apply and restart</button>
+          <a href="{% url 'junction-pitch' %}">Reset defaults</a>
+        </div>
+      </form>
+      <p class="pitch-rule-note"{% if rules_applied %} role="status"{% endif %}>{% if rules_applied %}Rules applied. {% endif %}Changes apply to this demo run.</p>
+    </details>
     <span class="pitch-sr" data-pitch-announcement aria-live="polite" aria-atomic="true"></span>
-    <noscript><p>Enable JavaScript to step through the walkthrough.</p></noscript>
+    <noscript><p>Enable JavaScript to play the traffic simulation.</p></noscript>
   </main>
+  {{ run|json_script:"pitch-run" }}
 </body>
 </html>
