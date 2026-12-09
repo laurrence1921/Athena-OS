@@ -2,7 +2,8 @@
 
 Phase 00 is **implemented with example data**.
 Phases 01 and 02 are **complete on simulated footage**. Phases 03 and 04 are **implemented on simulated footage**. Phase 03 cross-camera matching does not pass the duplicate check yet. Phase 04 finds the approaching-conflict warning, but misses the `car-breakdown` conflicts.
-[Two-camera detector training](two-camera-training.md) improves camera-east detection, but adds one phase 04 false alarm from a far, unmatched track.
+[Two-camera detector training](two-camera-training.md) improves camera-east detection. Its phase 04 false alarms are removed by conflict rule cv-4 (phase 06 Part D).
+Phases 05–07 are **implemented on simulated footage**: emergency vehicles and lane states, queue and arrival forecasts, and recommendations with outcome checks. Each phase page lists its results and known limits.
 The current demonstration uses [scripted paths or SUMO replays](../simulation.md) instead of recorded footage.
 It does not complete the real-camera implementation phases.
 Each phase has its own folder.
@@ -18,6 +19,9 @@ The isometric default and Athena design apply to every phase.
 | [02 — Incident operations](phase-02-incident-operations/README.md) | Add grouping, responses, and history | Phase 01 | Valid state changes, access checks, stored evidence, and replay evaluation |
 | [03 — Shared junction](phase-03-shared-junction/README.md) | Display mapped observations from cameras | Phases 00–02 and calibration references | Position measurements, aligned clocks, camera matching, and linked footage |
 | [04 — Possible conflicts](phase-04-possible-conflicts/README.md) | Add estimated-path warnings | Phase 03 | Evaluated estimates, visible uncertainty, and operator review |
+| [05 — Contextual intelligence](phase-05-contextual-intelligence/README.md) | Implemented: identify emergency vehicles; separate queues, movement, and obstruction | Phases 01–04 | Ambulance precision and recall, scored queue states, and permitted-stop suggestions |
+| [06 — Predictive intelligence](phase-06-predictive-intelligence/README.md) | Implemented: forecast queue growth, at-risk access, and emergency arrival | Phases 04 and 05 | Forecast error, warning lead time, and fewer phase 04 false alarms |
+| [07 — Decision intelligence](phase-07-decision-intelligence/README.md) | Implemented: recommend safe, feasible interventions and verify the outcome | Phases 02–06 | Full demonstration with recommendation, decision, verification, escalation, and closure |
 
 ```mermaid
 flowchart LR
@@ -25,6 +29,9 @@ flowchart LR
     B[01: Recorded blocked access] --> C[02: Incident operations]
     C --> D
     D --> E[04: Possible conflicts]
+    E --> F[05: Contextual intelligence]
+    F --> G[06: Predictive intelligence]
+    G --> H[07: Decision intelligence]
 ```
 
 Phase 00 can start before vehicle detection is available.

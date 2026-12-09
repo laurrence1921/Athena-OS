@@ -77,6 +77,11 @@
           <div><p><strong>Evidence is insufficient.</strong> The detector could not fully support the stop or its duration. Review the footage before you decide.</p><ul class="aci-reasons" id="aci-reasons"></ul></div>
         </div>
 
+        <div class="a-note aci-suggestion" id="aci-suggestion" role="note" data-testid="incident-suggestion" hidden>
+          {% icon "info" 20 %}
+          <div><p><strong id="aci-suggestion-title">Likely permitted</strong></p><p id="aci-suggestion-text"></p></div>
+        </div>
+
         <div class="aci-facts">
           <section aria-labelledby="aci-times-heading">
             <h3 class="a-h3" id="aci-times-heading">Source time</h3>
@@ -94,6 +99,25 @@
           <h3 class="a-h3" id="aci-observations-heading">Repeated stops <span class="aci-count" id="aci-observation-count"></span></h3>
           <p class="a-help" id="aci-observations-help">The zone was not observed clear between these stops, so they are one incident.</p>
           <ol class="aci-obs-list" id="aci-obs-list"></ol>
+        </section>
+
+        <section class="aci-recommend" id="aci-recommend" aria-labelledby="aci-recommend-heading" data-testid="incident-recommendations" hidden>
+          <h3 class="a-h3" id="aci-recommend-heading">Decision support</h3>
+          <p class="a-help" id="aci-recommend-help">Options from the junction playbook for this situation. Nothing happens until you accept, change or reject one.</p>
+          <div class="aci-actions">
+            <button type="button" class="a-btn" id="aci-recommend-get" data-testid="incident-get-recommendations">Get recommendations</button>
+          </div>
+          <p class="a-error" id="aci-recommend-error" role="alert" tabindex="-1" data-testid="incident-recommend-error" hidden></p>
+          <p class="aci-done" id="aci-recommend-done" role="status" aria-live="polite" tabindex="-1" data-testid="incident-recommend-done"></p>
+          <ol class="aci-rec-list" id="aci-rec-list" aria-label="Recommendations, best first" data-testid="incident-recommendation-list"></ol>
+          <div class="aci-progress" id="aci-progress" data-testid="incident-progress" hidden>
+            <h4 class="aci-h4" id="aci-progress-heading">Outcome check</h4>
+            <p class="aci-progress-line" id="aci-progress-line" role="status" aria-live="polite"></p>
+            <p class="a-help" id="aci-progress-next"></p>
+            <div class="aci-actions">
+              <button type="button" class="a-btn a-btn--sm" id="aci-verify" data-testid="incident-verify">Check the outcome</button>
+            </div>
+          </div>
         </section>
 
         <section class="aci-response" aria-labelledby="aci-review-heading" data-testid="incident-review-controls">

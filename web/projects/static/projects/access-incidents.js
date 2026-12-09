@@ -1,4 +1,4 @@
-/* Junction Zero incident review (phases 01 and 02).
+/* Junction Zero incident review (phases 01, 02 and 04-07).
 
    The list and the detail come from the owner-scoped JSON API. Nothing here decides anything: the
    server validates every action (state, revision, reason, clearance evidence) and the page shows
@@ -43,6 +43,28 @@
     closed: "a-chip--clear"
   };
   const KIND_WORDS = { rule_result: "Detector result", decision: "Decision", note: "Note", system: "System" };
+  /* Incidents recorded by the phase 05 and 06 rules: an estimate or a lane state, worded as such. */
+  const RULE_KINDS = {
+    lane_obstruction: {
+      noun: "Lane obstruction",
+      origin: "Found by the queue rule from mapped camera positions. The rule sees a stopped vehicle with the lane clear ahead, not its cause.",
+      overlay: "Outlines: the detector's boxes of the stopped vehicle at the nearest evidence frame in this camera.",
+      first: "Stopped from", raised: "Obstruction from", clear: "Observed moving", clearPts: "Recording time when you saw the obstruction move (seconds)"
+    },
+    queue_spillback_risk: {
+      noun: "Queue spillback forecast",
+      origin: "Estimate from the queue forecast. A forecast never changes a measured state; check the footage.",
+      overlay: "Outlines: the detector's boxes of the queue head at the nearest evidence frame in this camera.",
+      first: "Input from", raised: "Warning raised", clear: "Forecast clear", clearPts: "Recording time when you saw the forecast clear (seconds)"
+    },
+    emergency_access_conflict: {
+      noun: "Emergency access conflict",
+      origin: "Estimate: an emergency vehicle (detected) is predicted to reach a blocked or at-risk zone. Check the footage.",
+      overlay: "Outlines: the detector's boxes of the emergency vehicle at the nearest evidence frame in this camera.",
+      first: "Warning raised", raised: "Warning raised", clear: "Observed clear", clearPts: "Recording time when you saw the path clear (seconds)"
+    }
+  };
+  const VERIFY_WORDS = { achieved: "Achieved", not_achieved: "Not achieved", unknown: "Unknown", pending: "Waiting" };
   const DONE_WORDS = {
     confirm: "Incident confirmed. Record what you do in response.",
     dismiss: "Incident dismissed.",
@@ -195,9 +217,11 @@
         top.append(ack);
       }
       const title = el("strong", "aci-item-title", `${item.zone.name} · ${item.label}`);
+      const rule = RULE_KINDS[item.kind];
       const meta = el("span", "aci-item-meta", item.kind === "possible_conflict"
         ? `First estimate ${clock(item.stopped_since_pts)} · warning ${shortSecs(item.candidate_pts)}`
-        : `Stopped from ${clock(item.stopped_since_pts)} · rule met ${shortSecs(item.candidate_pts)}`);
+        : rule ? `${rule.noun} · ${rule.raised.toLowerCase()} ${shortSecs(item.candidate_pts)}`
+          : `Stopped from ${clock(item.stopped_since_pts)} · rule met ${shortSecs(item.candidate_pts)}`);
       button.append(top, title, meta);
       const ops = [];
       if (item.assignee) ops.push(`Assigned to ${item.assignee}`);
@@ -271,7 +295,7 @@
     const corners = current.evidence.zone?.corners || [];
     if (corners.length >= 3) objects.push({ id: "zone", kind: "bay", label: `Protected zone: ${current.evidence.zone.name}`, corners });
     const nearest = nearestFrame(time);
-    if (nearest && isConflict(current)) {
+    if (nearest && (isConflict(current) || isRule(current))) {
       /* Both vehicles' detector boxes at the nearest analysed time. */
       const seen = new Set();
       const same = evidenceFrames().filter(frame => {
@@ -335,6 +359,9 @@
   /* ---- detail ---- */
   function isConflict(incident) {
     return incident?.kind === "possible_conflict";
+  }
+  function isRule(incident) {
+    return Boolean(incident && RULE_KINDS[incident.kind]);
   }
 
   function metres(value) {
@@ -405,6 +432,263 @@
     ]);
   }
 
+  function renderRuleFacts(incident, clearance) {
+    const ev = incident.evidence;
+    const words = RULE_KINDS[incident.kind];
+    const thresholds = ev.thresholds || {};
+    const thresholdText = Object.entries(thresholds).map(([key, value]) => `${key.replaceAll("_", " ")} ${value}`).join(" · ");
+    setSectionText("aci-times-heading", "Source time", "Seconds from the start of this camera's recording.");
+    const rows = [];
+    if (incident.kind === "lane_obstruction") {
+      rows.push(["First stopped", clock(ev.first_stopped_pts)], ["Obstruction from", clock(ev.obstruction_from_pts)],
+        ["Incident raised", clock(ev.raised_pts)], ["Obstruction ended", seconds(ev.end_pts) === null ? "unknown" : `${clock(ev.end_pts)} · ${clearance.reason || ""}`]);
+    } else if (incident.kind === "queue_spillback_risk") {
+      const fc = ev.forecast_at_raise || {};
+      rows.push(["Warning raised", clock(ev.raised_pts)],
+        ["Estimate at the warning", `reaches ${incident.zone.name} in ${fc.label || "unknown"}`],
+        ["Predicted to reach", clock(ev.predicted_reach_pts)],
+        ["Observed to reach", seconds(ev.reached_pts) === null ? "Not observed" : clock(ev.reached_pts)],
+        ["Warning ended", seconds(ev.end_pts) === null ? "unknown" : `${clock(ev.end_pts)} · ${clearance.reason || ""}`]);
+    } else {
+      const arrival = ev.arrival_at_raise || {};
+      const range = arrival.range || [];
+      rows.push(["Warning raised", clock(ev.raised_pts)],
+        ["Estimated arrival", `in ${Number(arrival.seconds).toFixed(0)} s (${Number(range[0]).toFixed(0)}–${range[1] === null || range[1] === undefined ? "?" : Number(range[1]).toFixed(0)} s)`],
+        ["Predicted at", clock(ev.predicted_arrival_pts)],
+        ["Zone at the warning", ev.zone_state_at_raise === "blocked" ? "Blocked (measured)" : "At risk (estimate)"],
+        ["Warning ended", clock(ev.end_pts)]);
+    }
+    rows.push(["Observed clear from", seconds(clearance.observed_clear_from_pts) === null ? "Not observed" : clock(clearance.observed_clear_from_pts),
+      { testid: "incident-observed-clear", muted: seconds(clearance.observed_clear_from_pts) === null }]);
+    fillDl($("aci-times"), rows);
+    setSectionText("aci-coverage-heading", "Rule inputs", "Measurements and estimates are named as such.");
+    const coverage = [["Explanation", ev.explanation || "—"]];
+    if (incident.kind === "lane_obstruction") {
+      coverage.push(["Lane", ev.lane || "unknown"],
+        ["Queued behind it", ev.queue_behind?.length ? `${ev.queue_behind.length} vehicle(s), at most ${ev.max_queue_vehicles} in the queue` : "none observed"],
+        ["Clear lane ahead", ev.clear_lane_ahead ? `${metres(ev.clear_lane_ahead.length_m)} (measured)` : "unknown"]);
+    } else if (incident.kind === "queue_spillback_risk") {
+      const inputs = ev.inputs || {};
+      coverage.push(["Lane", ev.lane || "unknown"],
+        ["Input interval", inputs.input_interval ? `${Number(inputs.input_interval[0]).toFixed(1)}–${Number(inputs.input_interval[1]).toFixed(1)} s common time` : "unknown"],
+        ["Arrivals and departures", `${inputs.arrivals ?? "?"} joined, ${inputs.departures ?? "?"} left`]);
+    } else {
+      coverage.push(["Vehicle", `${ev.label || "vehicle"} · emergency (detected)`]);
+      if (ev.assumption) coverage.push(["Assumption", ev.assumption]);
+    }
+    coverage.push(["Thresholds", thresholdText || "—"], ["Clearance note", clearance.reason || "—"], ["Limit", ev.note || words.origin]);
+    fillDl($("aci-coverage"), coverage);
+    $("aci-insufficient").hidden = true;
+    $("aci-reasons").replaceChildren();
+    const refs = [
+      ["Origin", `${words.noun.toLowerCase()} rule (from mapped camera positions)`],
+      ["Rule version", ev.rule_version],
+      ["Queue analysis", ev.analysis_id]
+    ];
+    if (ev.forecast_id) refs.push(["Forecast analysis", ev.forecast_id]);
+    const at = seconds(ev.raised_pts) === null ? 0 : Number(ev.raised_pts) + Number(ev.clock?.offset_seconds || 0);
+    refs.push(["Match set", ev.match_set_id],
+      ["Clock", `execution ${ev.clock?.execution_id} · offset ${Number(ev.clock?.offset_seconds || 0).toFixed(2)} s`],
+      ["Open in junction view", `/junction/recorded?set=${ev.match_set_id}&t=${at.toFixed(1)}`],
+      ["Evidence digest", shortSha(incident.evidence_sha256)]);
+    fillDl($("aci-refs"), refs);
+  }
+
+  /* ---- phases 05-07: suggestion, recommendations and outcome check ---- */
+  function renderSuggestion(incident) {
+    const box = $("aci-suggestion");
+    const item = (incident.suggestions || [])[0];
+    box.hidden = !item;
+    if (!item) return;
+    $("aci-suggestion-title").textContent = "Likely permitted: emergency vehicle (detected)";
+    $("aci-suggestion-text").textContent = `${item.reason} Suggested action: ${item.suggested_action}. Rule ${item.rule_version}.`;
+  }
+
+  function recommendable(incident) {
+    return ["blocked_access", ...Object.keys(RULE_KINDS)].includes(incident.kind);
+  }
+
+  function decisionForm(rec, incident) {
+    const form = el("form", "aci-rec-form");
+    form.noValidate = true;
+    const id = `aci-rec-${rec.id}`;
+    const label = el("label", "a-label", "Reason or change (optional to accept; required to change or reject)");
+    label.htmlFor = `${id}-text`;
+    const text = el("textarea", "a-textarea");
+    text.id = `${id}-text`;
+    text.maxLength = 1000;
+    const timeLabel = el("label", "a-label", "Recording time you reviewed (seconds)");
+    timeLabel.htmlFor = `${id}-pts`;
+    const time = el("input", "a-input aci-time-input");
+    Object.assign(time, { id: `${id}-pts`, type: "number", min: "0", step: "0.1", inputMode: "decimal" });
+    time.value = Number.isFinite(video.currentTime) && current?.media_status === "available" && video.currentTime > 0
+      ? video.currentTime.toFixed(1) : Number(incident.candidate_pts).toFixed(1);
+    const row = el("div", "aci-actions");
+    const buttons = [];
+    if (rec.status === "recommended") {
+      buttons.push(["accept", "Accept", "a-btn a-btn--primary a-btn--sm"], ["change", "Change and accept", "a-btn a-btn--sm"]);
+    }
+    buttons.push(["reject", "Reject", "a-btn a-btn--sm a-btn--ghost"]);
+    for (const [decision, words, cls] of buttons) {
+      const button = el("button", cls, words);
+      button.type = "button";
+      button.dataset.testid = `recommendation-${decision}`;
+      button.addEventListener("click", () => decide(rec, decision, text, time, button));
+      row.append(button);
+    }
+    form.append(label, text, timeLabel, time, row);
+    return form;
+  }
+
+  function renderRecommendations(incident) {
+    const section = $("aci-recommend");
+    section.hidden = !recommendable(incident);
+    if (section.hidden) return;
+    const listNode = $("aci-rec-list");
+    listNode.replaceChildren();
+    const rows = incident.recommendations || [];
+    const decided = rows.find(rec => rec.decision && rec.decision.decision !== "reject");
+    $("aci-recommend-get").textContent = rows.length ? "Ask again" : "Get recommendations";
+    for (const rec of rows) {
+      const li = el("li", `aci-rec aci-rec--${rec.status}`);
+      li.dataset.testid = `recommendation-${rec.entry_id}`;
+      const head = el("div", "aci-rec-head");
+      if (rec.rank) {
+        const rank = el("span", "aci-rec-rank", String(rec.rank));
+        rank.setAttribute("aria-label", `Rank ${rec.rank}`);
+        head.append(rank);
+      }
+      head.append(el("strong", "aci-rec-title", rec.entry.intervention),
+        chip(rec.status_label, rec.status === "recommended" ? "a-chip--running aci-chip-steady" : "a-chip--failed"));
+      li.append(head);
+      const dl = el("dl", "aci-dl");
+      fillDl(dl, [
+        ["Situation", rec.entry.situation],
+        ["Expected outcome", `${rec.entry.expected_outcome?.description || rec.entry.expected_outcome?.metric}`],
+        ["If it does not work", rec.entry.next_step || "—"],
+        ["Needs", (rec.entry.required_capabilities || []).join(", ") || "nothing extra"]
+      ]);
+      li.append(dl, el("p", "aci-rec-reason", `Why: ${rec.reason}.`));
+      if (rec.decision) {
+        const d = rec.decision;
+        const when = seconds(d.source_pts) === null ? "" : ` at ${clock(d.source_pts)}`;
+        const deadline = seconds(d.deadline_pts) === null ? "" : ` Deadline ${clock(d.deadline_pts)}.`;
+        li.append(el("p", "aci-rec-decided", `${d.decision_label} by ${d.actor || "you"}${when}.${d.intervention ? ` Changed to: ${d.intervention}.` : ""}${d.reason ? ` ${d.reason}` : ""}${deadline}`));
+      } else if (!decided && OPEN_STATES.has(incident.state)) {
+        li.append(decisionForm(rec, incident));
+      }
+      listNode.append(li);
+    }
+    renderProgress(incident, decided);
+  }
+
+  function renderProgress(incident, decided) {
+    const box = $("aci-progress");
+    box.hidden = !decided;
+    if (!decided) return;
+    const line = $("aci-progress-line");
+    const next = $("aci-progress-next");
+    const latest = decided.decision.latest_verification;
+    if (!latest) {
+      line.dataset.status = "pending";
+      line.textContent = `Expected: ${decided.entry.expected_outcome?.description}. Not checked yet.`;
+      next.textContent = "";
+      return;
+    }
+    const r = latest.result;
+    line.dataset.status = latest.status;
+    const left = latest.status === "pending" && seconds(r.time_left_s) !== null ? ` · ${Number(r.time_left_s).toFixed(0)} s left` : "";
+    line.textContent = `${VERIFY_WORDS[latest.status] || latest.status}: ${r.expected}. ${r.reason}${left}. Measured: ${r.measured || "—"}.`;
+    next.textContent = latest.status === "not_achieved" && r.next_step ? `Next step: ${r.next_step}.`
+      : r.offer || "";
+  }
+
+  async function reloadCurrent(message, target) {
+    const data = await api(`/api/access-incidents/${encodeURIComponent(current.id)}`);
+    updateListItem(data.incident);
+    renderDetail(data.incident);
+    const doneNode = $("aci-recommend-done");
+    doneNode.textContent = message || "";
+    if (message) (target || doneNode).focus();
+  }
+
+  function recommendError(message) {
+    const box = $("aci-recommend-error");
+    $("aci-recommend-done").textContent = "";
+    box.textContent = message;
+    box.hidden = false;
+    box.focus();
+  }
+
+  async function decide(rec, decision, text, time, button) {
+    if (!current || busy) return;
+    $("aci-recommend-error").hidden = true;
+    const words = text.value.trim();
+    if (decision !== "accept" && !words) {
+      recommendError(decision === "change" ? "Describe the changed intervention first." : "Say why you reject this recommendation.");
+      text.focus();
+      return;
+    }
+    const payload = { decision, expected_revision: current.revision };
+    if (decision === "change") payload.intervention = words;
+    else if (words) payload.reason = words;
+    const typed = seconds(time.value.trim());
+    if (decision !== "reject") {
+      if (typed === null) { recommendError("Give the recording time you reviewed. The deadline runs from it."); time.focus(); return; }
+      payload.source_pts = typed;
+    }
+    busy = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      await api(rec.decision_url, { method: "POST", body: JSON.stringify(payload) });
+      busy = false;
+      await reloadCurrent(decision === "reject" ? "Recommendation rejected. Your reason is in the history."
+        : "Recommendation accepted. The response is in the history; check the outcome when the footage allows.");
+    } catch (error) {
+      busy = false;
+      button.removeAttribute("aria-busy");
+      if (error.status === 409) { try { await reloadCurrent(""); } catch (ignored) { /* keep the message */ } }
+      recommendError(error.message);
+    }
+  }
+
+  $("aci-recommend-get").addEventListener("click", async event => {
+    if (!current || busy) return;
+    const button = event.currentTarget;
+    $("aci-recommend-error").hidden = true;
+    busy = true;
+    button.setAttribute("aria-busy", "true");
+    const payload = {};
+    if (current.media_status === "available" && Number.isFinite(video.currentTime) && video.currentTime > 0) payload.at_pts = Number(video.currentTime.toFixed(2));
+    try {
+      await api(current.recommendations_url, { method: "POST", body: JSON.stringify(payload) });
+      busy = false;
+      await reloadCurrent("Recommendations are listed below, best first.");
+    } catch (error) {
+      busy = false;
+      recommendError(error.message);
+    } finally {
+      button.removeAttribute("aria-busy");
+    }
+  });
+
+  $("aci-verify").addEventListener("click", async event => {
+    if (!current || busy) return;
+    const button = event.currentTarget;
+    busy = true;
+    button.setAttribute("aria-busy", "true");
+    try {
+      await api(current.verify_url, { method: "POST", body: "{}" });
+      busy = false;
+      await reloadCurrent("Outcome checked. The result is in the history.", $("aci-progress-line"));
+    } catch (error) {
+      busy = false;
+      recommendError(error.message);
+    } finally {
+      button.removeAttribute("aria-busy");
+    }
+  });
+
   function renderDetail(incident) {
     const changed = !current || current.id !== incident.id;
     current = incident;
@@ -412,12 +696,16 @@
     body.hidden = false;
     detailEmpty.hidden = true;
     heading.textContent = `${incident.zone.name} · ${incident.label}`;
+    const ruleWords = RULE_KINDS[incident.kind];
     $("aci-origin").textContent = isConflict(incident)
       ? "Found by the conflict rule from mapped camera positions. It is an estimate for you to review."
-      : incident.origin_text;
+      : ruleWords ? ruleWords.origin : incident.origin_text;
     $("aci-overlay-caption").textContent = isConflict(incident)
       ? "Outlines: the detector's boxes of both vehicles at the nearest evidence frame in this camera."
-      : "Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.";
+      : ruleWords ? ruleWords.overlay
+        : "Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.";
+    renderSuggestion(incident);
+    renderRecommendations(incident);
     const recordingParts = [incident.recording.source_name, incident.recording.filename,
       runWords(incident.run) || `run ${incident.execution_id.slice(0, 8)}`, `track ${incident.track_id}`];
     $("aci-recording").textContent = recordingParts.join(" · ");
@@ -468,16 +756,18 @@
     const ptsLabel = root.querySelector("label[for='aci-source-pts']");
     if (ptsLabel) ptsLabel.textContent = isConflict(incident)
       ? "Recording time when you saw the vehicles clear of each other (seconds)"
-      : "Recording time when you saw the zone clear (seconds)";
+      : ruleWords ? ruleWords.clearPts : "Recording time when you saw the zone clear (seconds)";
     const jumpWords = isConflict(incident)
       ? { first_seen_pts: "First estimate", stopped_since_pts: "First estimate", candidate_pts: "Warning raised", observed_clear_from_pts: "Observed clear" }
-      : { first_seen_pts: "First seen", stopped_since_pts: "Stopped since", candidate_pts: "Rule met", observed_clear_from_pts: "Observed clear" };
+      : ruleWords ? { first_seen_pts: ruleWords.first, stopped_since_pts: ruleWords.raised, candidate_pts: "Incident raised", observed_clear_from_pts: ruleWords.clear }
+        : { first_seen_pts: "First seen", stopped_since_pts: "Stopped since", candidate_pts: "Rule met", observed_clear_from_pts: "Observed clear" };
     for (const button of root.querySelectorAll("[data-jump]")) {
       if (jumpWords[button.dataset.jump]) button.textContent = jumpWords[button.dataset.jump];
-      if (button.dataset.jump === "first_seen_pts") button.hidden = isConflict(incident);
+      if (button.dataset.jump === "first_seen_pts") button.hidden = isConflict(incident) || incident.kind === "emergency_access_conflict";
     }
-    if (isConflict(incident)) {
-      renderConflictFacts(incident, clearance);
+    if (isConflict(incident) || ruleWords) {
+      if (ruleWords) renderRuleFacts(incident, clearance);
+      else renderConflictFacts(incident, clearance);
       renderObservations(incident, available);
       renderReview(incident, { reset: changed });
       renderHistory(incident.actions || []);
@@ -670,7 +960,31 @@
       sourcePts.value = observedClear.toFixed(1);
     }
 
-    const words = isConflict(incident) ? {
+    const ruleHelp = {
+      lane_obstruction: {
+        needs_review: "Watch the footage from the stop. Confirm if the vehicle really blocks the lane. Dismiss it with a reason if not, for example a delivery that is allowed to stop.",
+        confirmed: "Record what you do about the obstruction, or accept a recommendation above.",
+        monitoring: "Keep watching. When the recording shows the vehicle moving, mark clearance pending.",
+        clearance_pending: incident.clearance_refusal || `The recording shows the obstruction moving from ${clock(observedClear)}. Check it, then confirm clearance.`
+      },
+      queue_spillback_risk: {
+        needs_review: "This is a forecast. Watch the queue and confirm if it really grows towards the zone. Dismiss it with a reason if not.",
+        confirmed: "Record what you do about the queue, or accept a recommendation above.",
+        monitoring: "Keep watching. When the forecast clears, mark clearance pending.",
+        clearance_pending: incident.clearance_refusal || `The forecast cleared from ${clock(observedClear)}. Check the footage, then confirm clearance.`
+      },
+      emergency_access_conflict: {
+        needs_review: "An emergency vehicle (detected) is estimated to reach the zone soon. Confirm and act, or dismiss with a reason.",
+        confirmed: "Record what you do, or accept a recommendation above.",
+        monitoring: "Keep watching. Close this warning with the blocked-access incident of the same zone.",
+        clearance_pending: incident.clearance_refusal || "Check the footage, then confirm clearance."
+      }
+    }[incident.kind];
+    const words = ruleHelp ? {
+      ...ruleHelp,
+      dismissed: "This incident was dismissed. You can still add a note.",
+      closed: "This incident is closed. You can still add a note."
+    } : isConflict(incident) ? {
       needs_review: "Watch both cameras from the first estimate. Confirm if the vehicles really approach each other. Dismiss it with a reason if not. The warning is an estimate, not a prediction of a collision.",
       confirmed: "Record what you do about the warning, for example a call to the site team.",
       monitoring: "Keep watching. When the recording shows the vehicles clear of each other, mark clearance pending.",

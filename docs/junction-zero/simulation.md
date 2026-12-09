@@ -77,12 +77,20 @@ The demonstration does not compare alternative interventions.
 | Permitted stop | `?scenario=permitted-stop` | Check a declared stop permit as a negative example |
 | Approaching conflict | `?scenario=approaching-conflict` | Inspect an approaching-vehicle proximity warning |
 | Car breakdown with traffic | `?scenario=car-breakdown` | Keep access blocked while 20 cars pass and two cars queue behind the failed car |
+| Queue at a red signal | `?scenario=signal-queue` | A normal queue at a red signal (phase 05): no obstruction |
+| Growing queue behind a breakdown | `?scenario=growing-queue` | A queue that grows into the protected zone and the junction (phases 05–06) |
+| Ambulance at blocked access | `?scenario=ambulance-blocked` | A van blocks access; an ambulance stops in the zone (phase 05 "likely permitted") |
+| Full demonstration: driver moves | `?scenario=junction-zero-full` | Blocked access, a queue behind it, an approaching ambulance; the van moves at 46 s (phases 05–07) |
+| Full demonstration: driver does not move | `?scenario=junction-zero-full-failed` | The same start; the van stays, so the intervention is not achieved (phase 07 escalation) |
 
-The selector accepts only these five SUMO scenario identifiers.
+`signal-queue` and `growing-queue` run a static signal program on `network/junction-signal.net.xml`. The replay stores its timeline as `signals`.
+`ambulance-traffic` is a training scene for the ambulance detector. It has a replay but is not in the selector.
+
+The selector accepts only these ten SUMO scenario identifiers.
 An unknown identifier returns HTTP 404.
 An empty selection returns to the default scripted demonstration.
 The time slider and chapter buttons use each scene's simulation metadata.
-The generated SUMO scenarios cover 60 seconds with a 0.2-second simulation step and seed 42.
+The generated SUMO scenarios use a 0.2-second simulation step and seed 42. The two full demonstrations cover 90 seconds; the others cover 60 seconds.
 In the current approaching-conflict replay, warnings occur at approximately 0.4–4.8 seconds.
 Select the **Approach** chapter at 3 seconds to inspect a warning.
 The warning can end after SUMO makes a vehicle yield.
