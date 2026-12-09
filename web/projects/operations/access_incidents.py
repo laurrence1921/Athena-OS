@@ -144,7 +144,7 @@ def action_kind(action: str, from_state: str = "", to_state: str = "") -> str:
     the state unchanged (the first ``record_response`` moves a confirmed incident to monitoring)."""
     if action == Action.RECORDED:
         return "rule_result"
-    if action == Action.MEDIA_EXPIRED:
+    if action in (Action.MEDIA_EXPIRED, "verification"):
         return "system"
     if action in DECISION_ACTIONS or (from_state and to_state and from_state != to_state):
         return "decision"
@@ -537,15 +537,13 @@ def clearance_refusal(incident: AccessIncident, source_pts: float | None) -> str
     clearance = incident.current_clearance()
     clear_from = clearance.get("observed_clear_from_pts")
     conflict = incident.kind == AccessIncident.KIND_POSSIBLE_CONFLICT
-    what = "the vehicles were" if conflict else "the zone was"
+    what, seen = CLEARANCE_WORDS.get(incident.kind, ("the zone was", "the zone clear"))
     if clear_from is None:
-        return NO_OBSERVED_SEPARATION if conflict else NO_OBSERVED_CLEARANCE
+        if conflict:
+            return NO_OBSERVED_SEPARATION
+        return NO_CLEARANCE_BY_KIND.get(incident.kind, NO_OBSERVED_CLEARANCE)
     if source_pts is None:
-        return (
-            "Give the recording time where you saw the vehicles clear of each other."
-            if conflict
-            else "Give the recording time where you saw the zone clear."
-        )
+        return f"Give the recording time where you saw {seen}."
     if source_pts + _TOLERANCE < float(clear_from):
         return (
             f"The time you gave ({source_pts:.1f} s) is before {what} observed clear "
@@ -558,6 +556,43 @@ def clearance_refusal(incident: AccessIncident, source_pts: float | None) -> str
             f"({float(observed_until):.1f} s). Choose a time the recording actually shows."
         )
     return None
+
+
+CLEARANCE_WORDS = {
+    AccessIncident.KIND_POSSIBLE_CONFLICT: ("the vehicles were", "the vehicles clear of each other"),
+    AccessIncident.KIND_LANE_OBSTRUCTION: ("the lane was", "the obstruction move"),
+    AccessIncident.KIND_QUEUE_SPILLBACK_RISK: ("the forecast was", "the spillback forecast clear"),
+    AccessIncident.KIND_EMERGENCY_ACCESS_CONFLICT: ("the zone was", "the emergency path clear"),
+}
+NO_CLEARANCE_BY_KIND = {
+    AccessIncident.KIND_LANE_OBSTRUCTION: (
+        "The recording does not show the obstruction moving, so clearance cannot be confirmed from it. "
+        "Keep the incident monitored until it is observed moving."
+    ),
+    AccessIncident.KIND_QUEUE_SPILLBACK_RISK: (
+        "The recording does not show the forecast clear, so clearance cannot be confirmed from it. "
+        "Keep the incident monitored until the queue stops growing towards the zone."
+    ),
+    AccessIncident.KIND_EMERGENCY_ACCESS_CONFLICT: (
+        "Close this warning with the blocked-access incident of the same zone: its clearance is reviewed there."
+    ),
+}
+
+
+def record_system_entry(incident: AccessIncident, action: str, *, reason: str = "", source_pts: float | None = None,
+                        payload: dict | None = None) -> AccessIncidentAction:
+    """Append a history entry written by the system (no actor). Adds 1 to the revision; the state is unchanged."""
+    with transaction.atomic():
+        row = AccessIncident.objects.select_for_update().get(pk=incident.pk)
+        now = timezone.now()
+        row.revision += 1
+        row.last_action_at = now
+        row.save(update_fields=["revision", "last_action_at", "updated_at"])
+        return AccessIncidentAction.objects.create(
+            incident=row, action=action, from_state=row.state, to_state=row.state, revision=row.revision, actor=None,
+            acted_at=now, source_pts=None if source_pts is None else max(0.0, float(source_pts)),
+            reason=(reason or "")[:MAX_REASON_LENGTH], payload=payload or {},
+        )
 
 
 def has_acknowledged(incident: AccessIncident, user) -> bool:
@@ -575,6 +610,7 @@ def review_incident(
     reason: str = "",
     source_pts: float | None = None,
     assignee: str | None = None,
+    payload_extra: dict | None = None,
 ) -> AccessIncident:
     """Apply one operator action to ``incident``. Raises :class:`IncidentError` with a plain sentence.
 
@@ -620,7 +656,7 @@ def review_incident(
             raise IncidentConflict(refusal)
         from_state = row.state
         to_state = TRANSITIONS[action][1] if action in TRANSITIONS else row.state
-        payload = {"evidence_status": row.evidence_status}
+        payload = {"evidence_status": row.evidence_status, **(payload_extra or {})}
         now = timezone.now()
         fields = ["state", "revision", "last_action_at", "updated_at"]
         if action == Action.MARK_CLEARANCE_PENDING:

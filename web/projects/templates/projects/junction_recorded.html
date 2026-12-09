@@ -2,7 +2,7 @@
 {% block title %}Recorded junction · Junction Zero{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'projects/junction.css' %}"><link rel="stylesheet" href="{% static 'projects/junction-recorded.css' %}">{% endblock %}
 {% block content %}
-<div id="jr" class="junction jr" data-testid="junction-recorded" data-api="/api/junction/match-sets" data-conflict-api="/api/junction/conflict-analyses" data-render-state="loading">
+<div id="jr" class="junction jr" data-testid="junction-recorded" data-api="/api/junction/match-sets" data-conflict-api="/api/junction/conflict-analyses" data-queue-api="/api/junction/queue-analyses" data-forecast-api="/api/junction/forecast-analyses" data-render-state="loading">
   <header class="a-pagehead junction-pagehead">
     <div>
       <p class="a-eyebrow">Junction Zero</p>
@@ -114,6 +114,28 @@
         </div>
       </aside>
     </div>
+
+    <section class="a-card jr-lanes" aria-labelledby="jr-lanes-heading" data-testid="jr-lanes">
+      <div class="a-card-head"><div><h2 class="a-h2" id="jr-lanes-heading">Lane states and forecasts</h2><p class="a-help" id="jr-lane-status" data-testid="jr-lane-status" role="status" aria-live="polite">Loading lane states…</p></div></div>
+      <div class="a-card-body jr-lanes-body">
+        <p class="a-help">Lane states are measured from mapped camera positions at the shown time. Forecasts and arrival times are estimates from observations up to that time; they never change a measured state. "Emergency vehicle (detected)" is a detector result, not a confirmed permit.</p>
+        <ul class="jr-legend" id="jr-lane-legend" aria-label="What the marks in the 3D view mean" data-testid="jr-lane-legend"></ul>
+        <div class="junction-object-groups jr-object-groups jr-lane-groups">
+          <section class="junction-object-group" aria-labelledby="jr-lane-vehicles-heading">
+            <h3 class="a-h3" id="jr-lane-vehicles-heading">Stopped and emergency vehicles <span id="jr-lane-vehicle-count">0</span></h3>
+            <ul class="junction-object-list" id="jr-lane-vehicle-list" data-testid="jr-lane-vehicle-list"></ul>
+          </section>
+          <section class="junction-object-group" aria-labelledby="jr-queues-heading">
+            <h3 class="a-h3" id="jr-queues-heading">Queues <span id="jr-queue-count">0</span></h3>
+            <ul class="jr-lane-list" id="jr-queue-list" data-testid="jr-queue-list"></ul>
+          </section>
+          <section class="junction-object-group" aria-labelledby="jr-forecasts-heading">
+            <h3 class="a-h3" id="jr-forecasts-heading">Forecasts and warnings <span id="jr-forecast-count">0</span></h3>
+            <ul class="jr-lane-list" id="jr-forecast-list" data-testid="jr-forecast-list"></ul>
+          </section>
+        </div>
+      </div>
+    </section>
 
     <section class="a-card jr-conflicts" aria-labelledby="jr-conflicts-heading" data-testid="jr-conflicts">
       <div class="a-card-head"><div><h2 class="a-h2" id="jr-conflicts-heading">Possible conflicts</h2><p class="a-help" id="jr-conflict-status" data-testid="jr-conflict-status" role="status" aria-live="polite">Loading the conflict rule…</p></div>

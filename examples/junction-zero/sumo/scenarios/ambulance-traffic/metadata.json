@@ -1,0 +1,22 @@
+{
+  "id": "ambulance-traffic",
+  "title": "Ambulance training traffic",
+  "description": "Training scene: five ambulances move, stop in the protected zone, and queue behind a stopped car, among cars and vans. Do not use for evaluation.",
+  "incident_vehicle_id": "ambulance-01",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {},
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 10,
+      "label": "Ambulance in zone"
+    },
+    {
+      "time": 20,
+      "label": "Passing ambulances"
+    }
+  ]
+}

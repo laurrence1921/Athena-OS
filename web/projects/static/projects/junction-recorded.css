@@ -85,3 +85,21 @@
 .jr-object--conflict { border-left: 3px solid var(--c-bad); }
 .jr-object--estimate { border-left: 3px dashed var(--c-bad); }
 .jr-explanation { overflow-wrap: anywhere; }
+
+/* Phases 05-06: lane states, queues and forecasts. Marks also carry words, never colour alone. */
+.jr-lanes-body { display: grid; gap: 14px; }
+.jr-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--c-text-2); font-size: 13.5px; }
+.jr-legend li { display: flex; align-items: flex-start; gap: 8px; }
+.jr-swatch { flex: none; width: 18px; height: 18px; margin-top: 1px; }
+.jr-swatch--ring { border: 3px solid var(--swatch); border-radius: 50%; }
+.jr-swatch--dash { height: 0; margin-top: 9px; border-top: 3px dashed var(--swatch); }
+.jr-swatch--diamond { width: 12px; height: 12px; margin: 3px; background: var(--swatch); transform: rotate(45deg); }
+.jr-lane-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.jr-lane-row { overflow-wrap: anywhere; color: var(--c-text); font-size: 14px; padding-left: 10px; border-left: 3px solid var(--c-line); }
+.jr-lane-row--at_risk, .jr-lane-row--warning { border-left: 3px dashed var(--c-warn); }
+.jr-lane-row--blocked { border-left-color: var(--c-bad); }
+.jr-lane-row--emergency { border-left-color: var(--c-accent); }
+.jr-object--lane-normal_queue { border-left: 3px solid var(--c-ok); }
+.jr-object--lane-queued_behind_obstruction { border-left: 3px solid var(--c-warn); }
+.jr-object--lane-obstruction, .jr-object--lane-blocked_access { border-left: 3px solid var(--c-bad); }
+.jr-object--lane-unknown { border-left: 3px dashed var(--c-text-3); }

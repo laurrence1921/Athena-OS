@@ -1,0 +1,21 @@
+<routes>
+  <vType id="van" vClass="delivery" length="5" width="2.3" height="2.6" accel="2" decel="4.5" sigma="0" speedFactor="1" speedDev="0"/>
+  <vType id="car" vClass="passenger" length="4.4" width="2" height="1.5" accel="2.6" decel="4.5" sigma="0" speedFactor="1" speedDev="0"/>
+  <vType id="ambulance" vClass="emergency" length="6" width="2.3" height="2.7" accel="2.4" decel="4.5" sigma="0" speedFactor="1" speedDev="0"/>
+  <route id="hospital-west" edges="hospital-in west-out"/>
+  <route id="hospital-east" edges="hospital-in east-out"/>
+  <route id="west-east" edges="west-in east-out"/>
+  <route id="east-west" edges="east-in west-out"/>
+  <route id="west-hospital" edges="west-in hospital-out"/>
+  <route id="east-hospital" edges="east-in hospital-out"/>
+  <vehicle id="ambulance-01" type="ambulance" route="west-hospital" depart="0" departSpeed="max"><stop lane="hospital-out_0" endPos="9" duration="12" parking="false"/></vehicle>
+  <vehicle id="car-01" type="car" route="hospital-west" depart="2" departSpeed="max"><stop lane="hospital-in_0" endPos="20" duration="12" parking="false"/></vehicle>
+  <vehicle id="ambulance-02" type="ambulance" route="hospital-east" depart="5" departSpeed="max"/>
+  <vehicle id="van-01" type="van" route="east-west" depart="8" departSpeed="max"/>
+  <vehicle id="ambulance-03" type="ambulance" route="east-west" depart="20" departSpeed="max"/>
+  <vehicle id="car-02" type="car" route="west-east" depart="24" departSpeed="max"/>
+  <vehicle id="ambulance-04" type="ambulance" route="west-east" depart="32" departSpeed="max"/>
+  <vehicle id="van-02" type="van" route="west-hospital" depart="36" departSpeed="max"/>
+  <vehicle id="ambulance-05" type="ambulance" route="east-hospital" depart="42" departSpeed="max"/>
+  <vehicle id="car-03" type="car" route="east-west" depart="46" departSpeed="max"/>
+</routes>

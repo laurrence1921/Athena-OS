@@ -11,16 +11,26 @@ network/
   junction.nod.xml       # Shared node positions
   junction.edg.xml       # Shared roads, priorities, lanes, and speeds
   junction.net.xml       # Generated network
+  junction-signal.net.xml  # Generated network with a static signal program (phase 05)
 scenarios/
   normal-traffic/
   blocked-access/
   permitted-stop/
   approaching-conflict/
   car-breakdown/
+  signal-queue/               # phase 05: normal queue at a red signal
+  growing-queue/              # phases 05-06: queue grows into the zone
+  ambulance-traffic/          # phase 05: training scene for the ambulance detector
+  ambulance-blocked/          # phase 05: ambulance stops at a blocked access
+  junction-zero-full/         # phases 05-07: full demonstration, the driver moves
+  junction-zero-full-failed/  # phase 07: the driver does not move
 ```
 
+Ambulances use `vClass="emergency"` and are 6.0 × 2.3 m.
+Lane geometry for the phase 05 rules is generated to `web/projects/static/projects/sumo-replays/lanes.json`.
+
 Each scenario folder contains `scenario.sumocfg`, `routes.rou.xml`, and `metadata.json`.
-The current configurations use seed 42, a 0.2-second step, and a 60-second duration.
+The current configurations use seed 42 and a 0.2-second step. The two full demonstrations run 90 seconds; the others run 60 seconds.
 
 ## Generate the replays
 

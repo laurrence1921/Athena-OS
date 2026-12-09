@@ -18,6 +18,11 @@ _SUMO_SCENARIOS = {
     "permitted-stop": "Permitted stop",
     "approaching-conflict": "Approaching conflict",
     "car-breakdown": "Car breakdown with traffic",
+    "signal-queue": "Queue at a red signal",
+    "growing-queue": "Growing queue behind a breakdown",
+    "ambulance-blocked": "Ambulance at blocked access",
+    "junction-zero-full": "Full demonstration: driver moves",
+    "junction-zero-full-failed": "Full demonstration: driver does not move",
 }
 _SUMO_REPLAYS = Path(__file__).resolve().parent / "static" / "projects" / "sumo-replays"
 

@@ -17,6 +17,7 @@ export const REASON_WORDS = {
   uncertain_match: 'a camera match is uncertain',
   too_uncertain: 'positions are too uncertain to decide',
   possible_duplicate: 'may be the same vehicle seen twice',
+  beyond_calibrated_range: 'an unmatched track is beyond the calibrated range',
 };
 
 function num(value) {

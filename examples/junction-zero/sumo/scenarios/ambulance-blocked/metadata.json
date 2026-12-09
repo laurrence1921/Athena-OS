@@ -1,0 +1,33 @@
+{
+  "id": "ambulance-blocked",
+  "title": "Ambulance and blocked access",
+  "description": "A delivery van stops in protected access for 45 seconds. An ambulance arrives from the west, enters the hospital approach and stops in the zone for 14 seconds.",
+  "incident_vehicle_id": "van-01",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {
+    "van-01": "Delivery van",
+    "ambulance-01": "Ambulance"
+  },
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 10,
+      "label": "Van stopped"
+    },
+    {
+      "time": 17,
+      "label": "Ambulance approaching"
+    },
+    {
+      "time": 24,
+      "label": "Ambulance in zone"
+    },
+    {
+      "time": 50,
+      "label": "Van leaves"
+    }
+  ]
+}

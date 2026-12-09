@@ -41,7 +41,18 @@ export function rng(seed) {
 const CAR_PALETTE = [0xe9e9e6, 0xb7bbbf, 0x6c7075, 0x1d1e21, 0x223a5e, 0x8f1d1d, 0x2f5fa6, 0xc9bfa6, 0x2f4b3b, 0x5a1f2e];
 const VAN_PALETTE = [0xf1f1ee, 0xe4e4e0, 0xb9bdc1, 0x2b4f86, 0xd9d2c3];
 
+/* Ambulance light bar: flashes LIGHT_BAR_HZ times per second; each vehicle has its own phase (0-1). */
+export const LIGHT_BAR_HZ = 2;
+export function lightBarPhase(vehicle) {
+  return (hashString(`${vehicle.id}|light-bar`) % 1000) / 1000;
+}
+export function lightBarOn(vehicle, time) {
+  const cycle = time * LIGHT_BAR_HZ + lightBarPhase(vehicle);
+  return cycle - Math.floor(cycle) < 0.5;
+}
+
 export function vehicleColour(vehicle, variant) {
+  if (vehicle.kind === 'ambulance') return 0xf4f4ef;
   const palette = vehicle.kind === 'van' ? VAN_PALETTE : CAR_PALETTE;
   // Variant 0 is the canonical evaluation look: vans white, cars from a stable per-id hash.
   if (variant === 0 && vehicle.kind === 'van') return palette[0];

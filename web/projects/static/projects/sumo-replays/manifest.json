@@ -82,6 +82,107 @@
       "active_at_end": 3,
       "collisions": 0,
       "source_sha256": "b173420329c54d35e0f3316b6ab2c9572f05d88849be8252da6a447d43a98cf5"
+    },
+    {
+      "id": "signal-queue",
+      "frames": {
+        "queue-01": 165,
+        "hospital-01": 59,
+        "queue-02": 160,
+        "queue-03": 145,
+        "queue-04": 150,
+        "queue-05": 130,
+        "traffic-01": 54,
+        "traffic-02": 54
+      },
+      "completed_trips": 8,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "6745088ed480f1a9786035560e416d02f59f5d4acba9aeccaaa613310d0f1be4"
+    },
+    {
+      "id": "growing-queue",
+      "frames": {
+        "breakdown-car": 300,
+        "arrival-01": 280,
+        "traffic-01": 54,
+        "traffic-02": 54,
+        "arrival-02": 190,
+        "arrival-03": 145,
+        "arrival-04": 110,
+        "traffic-03": 70
+      },
+      "completed_trips": 2,
+      "active_at_end": 6,
+      "collisions": 0,
+      "source_sha256": "546b80eaece300a1d915311102618ec75e2de75894249adf009453522eed0731"
+    },
+    {
+      "id": "ambulance-blocked",
+      "frames": {
+        "van-01": 293,
+        "car-01": 54,
+        "ambulance-01": 132,
+        "car-02": 54
+      },
+      "completed_trips": 4,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "efb15cfab2652f4f7a18bccd3e266a12c3788afe1cd5d2729fd15b2c04c07ef4"
+    },
+    {
+      "id": "junction-zero-full",
+      "frames": {
+        "van-01": 278,
+        "exit-01": 244,
+        "traffic-01": 54,
+        "exit-02": 210,
+        "ambulance-01": 59,
+        "exit-03": 60,
+        "traffic-02": 54,
+        "traffic-03": 54,
+        "traffic-04": 54
+      },
+      "completed_trips": 9,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "ead08d1754b53131dc8dc8a5bd7ff909760fbcd39286a0ba7e27c6dbe3b0bca9"
+    },
+    {
+      "id": "junction-zero-full-failed",
+      "frames": {
+        "van-01": 450,
+        "exit-01": 410,
+        "traffic-01": 54,
+        "exit-02": 360,
+        "ambulance-01": 59,
+        "traffic-02": 54,
+        "traffic-03": 54,
+        "traffic-04": 54
+      },
+      "completed_trips": 5,
+      "active_at_end": 3,
+      "collisions": 0,
+      "source_sha256": "b88bd870d8724180df118df00406908e2f7c3f96bdb2b4d0021705effee55c2a"
+    },
+    {
+      "id": "ambulance-traffic",
+      "frames": {
+        "ambulance-01": 122,
+        "car-01": 126,
+        "ambulance-02": 117,
+        "van-01": 54,
+        "ambulance-03": 53,
+        "car-02": 54,
+        "ambulance-04": 53,
+        "van-02": 56,
+        "ambulance-05": 59,
+        "car-03": 54
+      },
+      "completed_trips": 10,
+      "active_at_end": 0,
+      "collisions": 0,
+      "source_sha256": "12ac0ae9e5786100d257722e2166b544770eac99d183a30028cf099a6e40964b"
     }
   ]
 }

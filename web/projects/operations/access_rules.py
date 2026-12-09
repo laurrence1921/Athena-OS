@@ -47,7 +47,7 @@ from dataclasses import dataclass, field
 from .parking import _footprint_overlap_fraction, _ground_anchor, _point_in_polygon
 
 RECIPE_KEY = "vehicle_access"
-VEHICLE_LABELS = ("car", "van", "truck", "bus", "motorcycle", "vehicle")
+VEHICLE_LABELS = ("car", "van", "truck", "bus", "motorcycle", "ambulance", "vehicle")
 MAX_EVIDENCE_FRAMES = 20
 
 #: The recipe fields, their defaults, and their closed bounds. Validation and

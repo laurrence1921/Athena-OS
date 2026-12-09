@@ -1,0 +1,10 @@
+<additional>
+  <!-- Link order: east-in>west, east-in>hospital, hospital>east, hospital>west, west-in>hospital, west-in>east -->
+  <tlLogic id="junction" programID="queue" type="static" offset="0">
+    <phase duration="22" state="rrGGrr"/>
+    <phase duration="3" state="rryyrr"/>
+    <phase duration="30" state="GgrrgG"/>
+    <phase duration="3" state="yyrryy"/>
+    <phase duration="2" state="rrrrrr"/>
+  </tlLogic>
+</additional>

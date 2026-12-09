@@ -137,7 +137,12 @@ class JunctionSimulationTests(TestCase):
 class JunctionSumoSceneTests(SimpleTestCase):
     """Prepared SUMO files are simulation data, not arbitrary source paths."""
 
-    SCENARIOS = ("normal-traffic", "blocked-access", "permitted-stop", "approaching-conflict", "car-breakdown")
+    SCENARIOS = (
+        "normal-traffic", "blocked-access", "permitted-stop", "approaching-conflict", "car-breakdown",
+        # Phase 05-07 evaluation scenes (the ambulance training scene is not offered).
+        "signal-queue", "growing-queue", "ambulance-blocked", "junction-zero-full", "junction-zero-full-failed",
+    )
+    LONG = {"junction-zero-full": 90, "junction-zero-full-failed": 90}
 
     def test_all_selector_choices_resolve_to_identified_simulation_data(self):
         self.assertEqual(tuple(item["id"] for item in simulation_scenarios()), self.SCENARIOS)
@@ -149,7 +154,7 @@ class JunctionSumoSceneTests(SimpleTestCase):
                 self.assertEqual(scene["coordinate_system"]["type"], "sumo-road-plane")
                 self.assertEqual(scene["simulation"]["source"], "sumo")
                 self.assertEqual(scene["simulation"]["scenario_id"], scenario)
-                self.assertEqual(scene["simulation"]["duration_seconds"], 60)
+                self.assertEqual(scene["simulation"]["duration_seconds"], self.LONG.get(scenario, 60))
                 self.assertEqual(scene["replay"]["position_reference"], "vehicle-centre")
                 self.assertRegex(scene["replay"]["source_sha256"], r"^[0-9a-f]{64}$")
                 self.assertEqual(
@@ -191,8 +196,8 @@ class JunctionSumoPageTests(TestCase):
                 self.assertEqual(response.context["scene_data"], sumo_scene(scenario))
                 self.assertContains(response, "SUMO replay. No camera or AI detector.")
                 self.assertContains(response, 'id="simulation-scrub"')
-                self.assertContains(response, 'max="60"')
-                self.assertContains(response, "0.0 / 60.0 s")
+                self.assertContains(response, f'max="{JunctionSumoSceneTests.LONG.get(scenario, 60)}"')
+                self.assertContains(response, f"0.0 / {JunctionSumoSceneTests.LONG.get(scenario, 60)}.0 s")
                 self.assertFalse(any(
                     re.match(r"\s*(INSERT|UPDATE|DELETE|REPLACE)\b", query["sql"], re.I)
                     for query in queries.captured_queries

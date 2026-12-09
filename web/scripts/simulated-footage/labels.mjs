@@ -10,11 +10,12 @@ import * as THREE from '../twin-viewer/node_modules/three/build/three.module.js'
 import { overlapsZone, simulationDuration, vehiclesAt } from '../twin-viewer/junction-simulation.js';
 import {
   RENDERER_VERSION, STOPPED_SPEED_MPS, boxCorners, cameraPose, intrinsics, makeCamera, occluderProxies,
-  sunFor, vehicleBox, vehicleColour,
+  sunFor, vehicleBox, vehicleColour, lightBarOn, lightBarPhase, LIGHT_BAR_HZ,
 } from './world.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const SCENARIO_IDS = ['normal-traffic', 'blocked-access', 'permitted-stop', 'approaching-conflict', 'car-breakdown'];
+export const SCENARIO_IDS = ['normal-traffic', 'blocked-access', 'permitted-stop', 'approaching-conflict', 'car-breakdown',
+  'signal-queue', 'growing-queue', 'ambulance-blocked', 'junction-zero-full', 'junction-zero-full-failed', 'ambulance-traffic'];
 export const REPLAY_DIR = path.resolve(here, '../../projects/static/projects/sumo-replays');
 export const CODE_FILES = ['world.js', 'scene.js', 'labels.mjs', 'render.mjs', '../twin-viewer/junction-simulation.js'];
 const VISIBILITY_GRID = 24;
@@ -248,6 +249,7 @@ export function computeLabels({ scenarioId, cameraId = 'camera-west', fps = 10, 
         footprint_overlaps_zone: overlapsZone(vehicle, zone),
         speed_mps: round(vehicle.speed, 4),
         world: { x: round(vehicle.x, 4), z: round(vehicle.z, 4), heading: round(vehicle.heading, 6) },
+        ...(vehicle.kind === 'ambulance' ? { light_bar_on: lightBarOn(vehicle, time) } : {}),
       };
     });
     frames.push({ index, time_seconds: time, vehicles });
@@ -267,6 +269,8 @@ export function computeLabels({ scenarioId, cameraId = 'camera-west', fps = 10, 
     camera: { pose, intrinsics: intrinsics(pose, width, height),
       projection_matrix: camera.projectionMatrix.elements.map(value => round(value, 9)),
       view_matrix: camera.matrixWorldInverse.elements.map(value => round(value, 9)) },
+    ...(scene.vehicles.some(v => v.kind === 'ambulance') ? { light_bar: { hz: LIGHT_BAR_HZ, duty: 0.5,
+      phases: Object.fromEntries(scene.vehicles.filter(v => v.kind === 'ambulance').map(v => [v.id, lightBarPhase(v)])) } } : {}),
     look: { sun: sunFor(variant), vehicle_colours: Object.fromEntries(scene.vehicles.map(v => [v.id, '#' + vehicleColour(v, variant).toString(16).padStart(6, '0')])) },
     fps, width, height, frame_count: count, duration_seconds: count / fps,
     conventions: {

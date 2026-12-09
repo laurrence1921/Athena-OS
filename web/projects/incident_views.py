@@ -16,8 +16,9 @@ from django.shortcuts import get_object_or_404, render
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_http_methods
 
-from .models import AccessIncident, AccessIncidentAction, OperationExecution
+from .models import AccessIncident, AccessIncidentAction, ForecastAnalysis, OperationExecution, QueueAnalysis
 from .operations import access_incidents as service
+from .operations import junction_context
 from .permissions import access, opaque_id
 from .vision_views import _error, _json_body, _no_store
 
@@ -236,6 +237,7 @@ def _detail(incident: AccessIncident, user) -> dict:
             "media_status": media_status,
             "media_message": media_message,
             "reproduce_url": f"/api/access-incidents/{incident.id}/reproduce",
+            **junction_context.incident_extras(incident),
             "actions": [
                 _action_data(row)
                 for row in incident.actions.select_related("actor").order_by("revision", "acted_at", "id")
@@ -339,6 +341,13 @@ def access_incident_reproduce(request: HttpRequest, incident_id):
             raise Http404("The analysis was not found.")
         recomputed = conflict_incidents.reproduce(incident, analysis, _ordered_members(analysis.match_set))
         source = "the stored camera positions"
+    elif incident.kind in junction_context.RULE_KINDS:
+        from .road_views import _ordered_members
+
+        try:
+            recomputed, source = junction_context.reproduce(incident, request.user, _ordered_members)
+        except (QueueAnalysis.DoesNotExist, ForecastAnalysis.DoesNotExist, KeyError):
+            raise Http404("The analysis was not found.") from None
     else:
         try:
             candidates = executions.reproduce_access_candidates(incident.execution)

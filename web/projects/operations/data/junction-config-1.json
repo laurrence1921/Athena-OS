@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "name": "Hospital access junction (simulated)",
+  "capabilities": ["variable_message_sign", "loudspeaker", "tow_service", "signal_priority"],
+  "emergency_destination_lanes": ["hospital-out"],
+  "tow_minutes": 20,
+  "note": "Demonstration configuration. Capabilities are declared, not connected: Athena records interventions and controls nothing."
+}

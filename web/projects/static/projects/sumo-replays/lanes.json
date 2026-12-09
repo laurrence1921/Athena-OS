@@ -1,0 +1,130 @@
+{
+  "version": "junction-lanes-1",
+  "coordinate_system": "road frame: metres, X east, Z = -SUMO y, junction centre at 0,0",
+  "lanes": [
+    {
+      "id": "east-in",
+      "sumo_lane": "east-in_0",
+      "start": [
+        40.0,
+        1.6
+      ],
+      "end": [
+        7.2,
+        1.6
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 7.0,
+      "approach": true,
+      "stop_line_at_end": true,
+      "downstream": [
+        "west-out",
+        "hospital-out"
+      ],
+      "signal_group": "east-in"
+    },
+    {
+      "id": "east-out",
+      "sumo_lane": "east-out_0",
+      "start": [
+        7.2,
+        -1.6
+      ],
+      "end": [
+        40.0,
+        -1.6
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 7.0,
+      "approach": false,
+      "stop_line_at_end": false,
+      "downstream": [],
+      "signal_group": null
+    },
+    {
+      "id": "hospital-in",
+      "sumo_lane": "hospital-in_0",
+      "start": [
+        1.6,
+        -35.0
+      ],
+      "end": [
+        1.6,
+        -7.2
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 5.0,
+      "approach": true,
+      "stop_line_at_end": true,
+      "downstream": [
+        "west-out",
+        "east-out"
+      ],
+      "signal_group": "hospital-in"
+    },
+    {
+      "id": "hospital-out",
+      "sumo_lane": "hospital-out_0",
+      "start": [
+        -1.6,
+        -7.2
+      ],
+      "end": [
+        -1.6,
+        -35.0
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 5.0,
+      "approach": false,
+      "stop_line_at_end": false,
+      "downstream": [],
+      "signal_group": null
+    },
+    {
+      "id": "west-in",
+      "sumo_lane": "west-in_0",
+      "start": [
+        -40.0,
+        -1.6
+      ],
+      "end": [
+        -7.2,
+        -1.6
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 7.0,
+      "approach": true,
+      "stop_line_at_end": true,
+      "downstream": [
+        "east-out",
+        "hospital-out"
+      ],
+      "signal_group": "west-in"
+    },
+    {
+      "id": "west-out",
+      "sumo_lane": "west-out_0",
+      "start": [
+        -7.2,
+        1.6
+      ],
+      "end": [
+        -40.0,
+        1.6
+      ],
+      "width": 3.2,
+      "speed_limit_mps": 7.0,
+      "approach": false,
+      "stop_line_at_end": false,
+      "downstream": [],
+      "signal_group": null
+    }
+  ],
+  "junction_box": {
+    "min_x": -7.2,
+    "max_x": 7.2,
+    "min_z": -7.2,
+    "max_z": 3.2
+  },
+  "source": "SUMO network lane shapes (junction.nod.xml, junction.edg.xml)"
+}

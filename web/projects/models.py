@@ -1847,7 +1847,16 @@ class AccessIncident(_GuardedModel):
 
     KIND_BLOCKED_ACCESS = "blocked_access"
     KIND_POSSIBLE_CONFLICT = "possible_conflict"
-    KIND_CHOICES = [(KIND_BLOCKED_ACCESS, "Blocked access"), (KIND_POSSIBLE_CONFLICT, "Possible conflict")]
+    KIND_LANE_OBSTRUCTION = "lane_obstruction"
+    KIND_QUEUE_SPILLBACK_RISK = "queue_spillback_risk"
+    KIND_EMERGENCY_ACCESS_CONFLICT = "emergency_access_conflict"
+    KIND_CHOICES = [
+        (KIND_BLOCKED_ACCESS, "Blocked access"),
+        (KIND_POSSIBLE_CONFLICT, "Possible conflict"),
+        (KIND_LANE_OBSTRUCTION, "Lane obstruction"),
+        (KIND_QUEUE_SPILLBACK_RISK, "Queue spillback risk"),
+        (KIND_EMERGENCY_ACCESS_CONFLICT, "Emergency access conflict"),
+    ]
     SUFFICIENT, INSUFFICIENT = "sufficient", "insufficient"
     EVIDENCE_CHOICES = [(SUFFICIENT, "Sufficient"), (INSUFFICIENT, "Insufficient")]
     NEEDS_REVIEW, CONFIRMED, DISMISSED, CLOSED = "needs_review", "confirmed", "dismissed", "closed"
@@ -1962,6 +1971,7 @@ class AccessIncidentAction(_AppendOnlyModel):
     KEEP_IN_REVIEW, RECORD_RESPONSE = "keep_in_review", "record_response"
     MARK_CLEARANCE_PENDING, RESUME_MONITORING = "mark_clearance_pending", "resume_monitoring"
     ACKNOWLEDGE, ASSIGN, NOTE, MEDIA_EXPIRED = "acknowledge", "assign", "note", "media_expired"
+    VERIFICATION = "verification"
     ACTION_CHOICES = [
         (RECORDED, "Recorded by detector run"),
         (CONFIRM, "Confirmed"),
@@ -1975,6 +1985,7 @@ class AccessIncidentAction(_AppendOnlyModel):
         (ASSIGN, "Assignment changed"),
         (NOTE, "Note added"),
         (MEDIA_EXPIRED, "Recording file removed under retention"),
+        (VERIFICATION, "Outcome verified"),
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -2229,3 +2240,207 @@ class ConflictAnalysis(_FrozenModel):
                 fields=("match_set", "rule_version", "created_by"), name="conflictanalysis_unique_rule_per_set"
             ),
         )
+
+
+# --- Junction Zero phases 05-07: context, forecasts and decisions --------------------------------------------------
+
+
+class LaneGeometryVersion(_FrozenModel):
+    """One immutable version of a site's lanes in the road frame (phase 05): centre lines, widths, travel
+    directions, stop lines and downstream lanes. Rules read it like a calibration; a change is a new version."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="lane_geometry_versions")
+    version = models.PositiveIntegerField()
+    geometry = models.JSONField()
+    geometry_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (models.UniqueConstraint(fields=("site", "version"), name="lanegeometryversion_unique_number"),)
+
+
+class JunctionConfigurationVersion(_FrozenModel):
+    """One immutable version of a junction's capabilities (phase 07): the interventions available there, such as a
+    variable message sign or a tow service, and the declared emergency destination. Declared, not connected."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="junction_configuration_versions")
+    version = models.PositiveIntegerField()
+    configuration = models.JSONField()
+    configuration_sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-version", "-id")
+        constraints = (
+            models.UniqueConstraint(fields=("site", "version"), name="junctionconfigurationversion_unique_number"),
+        )
+
+
+class QueueAnalysis(_FrozenModel):
+    """Phase 05: each vehicle's queue state over one match set, from phase 04 estimates, one lane geometry version,
+    the signal record and the emergency vehicle classification. ``inputs`` holds the zones, signal record, camera
+    visibility regions and thresholds exactly as used; ``frames`` the states at each evaluation time."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="queue_analyses")
+    match_set = models.ForeignKey(CameraMatchSet, on_delete=models.PROTECT, related_name="queue_analyses")
+    lane_geometry = models.ForeignKey(LaneGeometryVersion, on_delete=models.PROTECT, related_name="queue_analyses")
+    rule_version = models.CharField(max_length=64)
+    parameters = models.JSONField()
+    inputs = models.JSONField()
+    inputs_sha256 = models.CharField(max_length=64)
+    emergency = models.JSONField()
+    frames = models.JSONField()
+    events = models.JSONField()
+    stats = models.JSONField()
+    sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("match_set", "rule_version", "lane_geometry", "inputs_sha256", "created_by"),
+                name="queueanalysis_unique_inputs",
+            ),
+        )
+
+
+class ForecastAnalysis(_FrozenModel):
+    """Phase 06: queue forecasts, zones at risk and emergency arrival over one queue analysis. A forecast never
+    changes a measured state."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    site = models.ForeignKey(Site, on_delete=models.PROTECT, related_name="forecast_analyses")
+    queue_analysis = models.ForeignKey(QueueAnalysis, on_delete=models.PROTECT, related_name="forecasts")
+    configuration = models.ForeignKey(
+        JunctionConfigurationVersion, on_delete=models.PROTECT, related_name="forecast_analyses"
+    )
+    rule_version = models.CharField(max_length=120)
+    parameters = models.JSONField()
+    timeline = models.JSONField()
+    spillback_warnings = models.JSONField()
+    risks = models.JSONField()
+    emergency_warnings = models.JSONField()
+    stats = models.JSONField()
+    sha256 = models.CharField(max_length=64)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-created_at", "-id")
+        constraints = (
+            models.UniqueConstraint(
+                fields=("queue_analysis", "rule_version", "configuration", "created_by"),
+                name="forecastanalysis_unique_inputs",
+            ),
+        )
+
+
+class IncidentSuggestion(_AppendOnlyModel):
+    """Phase 05: a rule's suggestion about an incident, such as "likely permitted: emergency vehicle". Written once.
+    It is never applied: the operator's decision is a separate history entry that may refer to it."""
+
+    LIKELY_PERMITTED = "likely_permitted"
+    KIND_CHOICES = [(LIKELY_PERMITTED, "Likely permitted: emergency vehicle")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    incident = models.ForeignKey(AccessIncident, on_delete=models.PROTECT, related_name="suggestions")
+    kind = models.CharField(max_length=32, choices=KIND_CHOICES)
+    rule_version = models.CharField(max_length=64)
+    suggested_action = models.CharField(max_length=32)
+    reason = models.TextField()
+    evidence = models.JSONField()
+    analysis_id = models.CharField(max_length=64, blank=True, default="")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("incident", "created_at", "id")
+        constraints = (
+            models.UniqueConstraint(fields=("incident", "kind", "rule_version"), name="incidentsuggestion_unique_kind"),
+        )
+
+
+class IncidentRecommendation(_AppendOnlyModel):
+    """Phase 07: one playbook entry considered for one incident, with its status (recommended, unavailable or
+    unsafe), reason, inputs and expected outcome. ``batch`` groups the entries of one recommendation run; the
+    newest batch is current. ``created_at`` is the processing time."""
+
+    RECOMMENDED, UNAVAILABLE, UNSAFE = "recommended", "unavailable", "unsafe"
+    STATUS_CHOICES = [(RECOMMENDED, "Recommended"), (UNAVAILABLE, "Not available"), (UNSAFE, "Unsafe")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    incident = models.ForeignKey(AccessIncident, on_delete=models.PROTECT, related_name="recommendations")
+    batch = models.UUIDField()
+    rule_version = models.CharField(max_length=64)
+    playbook_version = models.CharField(max_length=64)
+    playbook_sha256 = models.CharField(max_length=64)
+    configuration = models.ForeignKey(
+        JunctionConfigurationVersion, on_delete=models.PROTECT, related_name="recommendations"
+    )
+    entry_id = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    rank = models.PositiveIntegerField(null=True, blank=True)
+    reason = models.TextField()
+    entry = models.JSONField()
+    inputs = models.JSONField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("incident", "-created_at", "rank", "entry_id")
+        constraints = (
+            models.UniqueConstraint(fields=("incident", "batch", "entry_id"), name="incidentrecommendation_unique_entry"),
+        )
+
+
+class RecommendationDecision(_AppendOnlyModel):
+    """Phase 07: an operator's accept, change or reject of one recommendation. ``source_pts`` is the recording time
+    the operator reviewed, ``acted_at`` the server time of the decision; the deadline runs from ``source_pts``.
+    An accepted or changed recommendation is applied only through the phase 02 action in ``action``."""
+
+    ACCEPT, CHANGE, REJECT = "accept", "change", "reject"
+    DECISION_CHOICES = [(ACCEPT, "Accepted"), (CHANGE, "Changed and accepted"), (REJECT, "Rejected")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    recommendation = models.ForeignKey(IncidentRecommendation, on_delete=models.PROTECT, related_name="decisions")
+    decision = models.CharField(max_length=16, choices=DECISION_CHOICES)
+    reason = models.TextField(blank=True, default="")
+    intervention = models.TextField(blank=True, default="")
+    action = models.ForeignKey(
+        AccessIncidentAction, null=True, blank=True, on_delete=models.PROTECT, related_name="recommendation_decisions"
+    )
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    acted_at = models.DateTimeField(default=timezone.now)
+    source_pts = models.FloatField(null=True, blank=True)
+    deadline_pts = models.FloatField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("recommendation", "acted_at", "id")
+
+
+class RecommendationVerification(_AppendOnlyModel):
+    """Phase 07: one comparison of an accepted recommendation's expected outcome with the observations up to
+    ``as_of_pts``. Also written to the incident history (``action``). Never closes an incident by itself."""
+
+    ACHIEVED, NOT_ACHIEVED, UNKNOWN, PENDING = "achieved", "not_achieved", "unknown", "pending"
+    STATUS_CHOICES = [(ACHIEVED, "Achieved"), (NOT_ACHIEVED, "Not achieved"), (UNKNOWN, "Unknown"), (PENDING, "Waiting")]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    decision = models.ForeignKey(RecommendationDecision, on_delete=models.PROTECT, related_name="verifications")
+    rule_version = models.CharField(max_length=64)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    result = models.JSONField()
+    as_of_pts = models.FloatField()
+    action = models.ForeignKey(
+        AccessIncidentAction, null=True, blank=True, on_delete=models.PROTECT, related_name="verifications"
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("decision", "created_at", "id")

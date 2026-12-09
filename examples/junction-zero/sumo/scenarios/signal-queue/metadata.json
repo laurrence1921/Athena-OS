@@ -1,0 +1,33 @@
+{
+  "id": "signal-queue",
+  "title": "Signal queue",
+  "description": "A traffic signal holds the main road on red for 25 seconds. Three eastbound and two westbound cars queue at the stop lines, then leave on green. This is a normal queue, not an obstruction.",
+  "incident_vehicle_id": "queue-01",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {
+    "queue-01": "Eastbound queue car 1",
+    "queue-02": "Eastbound queue car 2",
+    "queue-04": "Eastbound queue car 3",
+    "queue-03": "Westbound queue car 1",
+    "queue-05": "Westbound queue car 2",
+    "hospital-01": "Hospital exit car"
+  },
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 12,
+      "label": "Queue at red"
+    },
+    {
+      "time": 25,
+      "label": "Green"
+    },
+    {
+      "time": 40,
+      "label": "Clear"
+    }
+  ]
+}

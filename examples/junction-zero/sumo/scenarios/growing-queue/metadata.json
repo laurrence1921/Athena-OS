@@ -1,0 +1,36 @@
+{
+  "id": "growing-queue",
+  "title": "Growing queue",
+  "description": "A car breaks down on the hospital approach. Arriving cars queue behind it until the queue reaches the protected zone and then the junction. Nothing leaves the queue.",
+  "incident_vehicle_id": "breakdown-car",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {
+    "breakdown-car": "Broken-down car",
+    "arrival-01": "Arriving car 1",
+    "arrival-02": "Arriving car 2",
+    "arrival-03": "Arriving car 3",
+    "arrival-04": "Arriving car 4"
+  },
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 12,
+      "label": "Breakdown"
+    },
+    {
+      "time": 20,
+      "label": "Queue grows"
+    },
+    {
+      "time": 28,
+      "label": "Queue in zone"
+    },
+    {
+      "time": 40,
+      "label": "Spillback"
+    }
+  ]
+}

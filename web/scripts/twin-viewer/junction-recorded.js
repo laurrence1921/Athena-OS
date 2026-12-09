@@ -4,6 +4,8 @@
    trails (measurements) and dashed estimated paths (estimates), kept visibly apart.
    Zoom and pan change the view, never the data. */
 import { attachConflictLayer } from './junction-conflict-layer.js';
+import { attachLaneLayer } from './junction-lane-layer.js';
+import { LEGEND, ZONE_WORDS, arrivalWords, forecastWords, normalizeLanesAt } from './junction-lane-model.js';
 import {
   PAIR_STATUS_WORDS, REASON_WORDS, conflictVehicleIds, normalizeConflictsAt, undecidedSummary,
 } from './junction-conflict-model.js';
@@ -24,6 +26,9 @@ function mount(root) {
   const $ = id => document.getElementById(id);
   const api = root.dataset.api || '/api/junction/match-sets';
   const conflictApi = root.dataset.conflictApi || '/api/junction/conflict-analyses';
+  const queueApi = root.dataset.queueApi || '/api/junction/queue-analyses';
+  const forecastApi = root.dataset.forecastApi || '/api/junction/forecast-analyses';
+  const laneStatus = $('jr-lane-status');
   const conflictStatus = $('jr-conflict-status');
   const conflictRun = $('jr-conflict-run');
   const undecidedList = $('jr-undecided-list');
@@ -63,6 +68,9 @@ function mount(root) {
     cameras: [$('jr-camera-list'), $('jr-camera-count')],
     gaps: [$('jr-gap-list'), $('jr-gap-count')],
     warnings: [$('jr-warning-list'), $('jr-warning-count')],
+    laneVehicles: [$('jr-lane-vehicle-list'), $('jr-lane-vehicle-count')],
+    queues: [$('jr-queue-list'), $('jr-queue-count')],
+    forecasts: [$('jr-forecast-list'), $('jr-forecast-count')],
   };
   const sourceTitle = $('jr-source-title');
   const sourceText = $('jr-source-text');
@@ -80,6 +88,10 @@ function mount(root) {
   let renderer = null;
   let layer = null;
   let conflictLayer = null;
+  let laneLayer = null;
+  let laneAnalyses = null;     // { setId, queueId, forecastId, ruleVersion, forecastVersion }
+  let lanes = null;            // normalized lane states and estimates at the shown time
+  let laneError = '';
   let analysis = null;         // { id, setId, ruleVersion, warnings } for the shown match set
   let conflicts = null;        // normalized conflict estimates at the shown time
   let conflictError = '';
@@ -93,23 +105,27 @@ function mount(root) {
       fetchCount += 1;
       root.dataset.fetchCount = String(fetchCount);
       const wanted = analysis && analysis.setId === setId ? analysis.id : null;
-      const [body, conflictBody] = await Promise.all([
+      const laneIds = laneAnalyses && laneAnalyses.setId === setId ? laneAnalyses : null;
+      const soft = promise => promise.catch(error => { if (error?.name === 'AbortError') throw error; return { error: error.message }; });
+      const [body, conflictBody, queueBody, forecastBody] = await Promise.all([
         getJSON(`${api}/${encodeURIComponent(setId)}/snapshot?t=${time.toFixed(3)}`, signal),
         wanted
           ? getJSON(`${conflictApi}/${encodeURIComponent(wanted)}/at?t=${time.toFixed(3)}`, signal)
             .catch(error => { if (error?.name === 'AbortError') throw error; return { error: error.message }; })
           : Promise.resolve(null),
+        laneIds?.queueId ? soft(getJSON(`${queueApi}/${encodeURIComponent(laneIds.queueId)}/at?t=${time.toFixed(3)}`, signal)) : Promise.resolve(null),
+        laneIds?.forecastId ? soft(getJSON(`${forecastApi}/${encodeURIComponent(laneIds.forecastId)}/at?t=${time.toFixed(3)}`, signal)) : Promise.resolve(null),
       ]);
-      return { setId, body, conflictBody };
+      return { setId, body, conflictBody, queueBody, forecastBody };
     },
     onStart: () => { root.dataset.snapshotState = 'loading'; },
-    onResult: ({ setId, body: data, conflictBody }, request) => {
+    onResult: ({ setId, body: data, conflictBody, queueBody, forecastBody }, request) => {
       if (!detail || setId !== detail.id) return;
       let parsed;
       try { parsed = normalizeSnapshot(data); } catch (error) { return snapshotFailed(error.message); }
       // While playing, a reply for a time we have already left is not shown.
       if (Math.abs(parsed.t - t) > (playing ? PLAY_TOLERANCE_S : 0.05) && Math.abs(request.time - t) > 0.05) return;
-      showSnapshot(parsed, conflictBody);
+      showSnapshot(parsed, conflictBody, queueBody, forecastBody);
     },
     onError: error => snapshotFailed(error.message),
   });
@@ -210,6 +226,7 @@ function mount(root) {
       buildVideos();
       renderCameraList();
       await loadAnalysis(id, detailController.signal);
+      await loadLaneAnalyses(id, detailController.signal);
       if (token !== setToken) return;
       if (!detail.range) {
         setScrubRange(0, 0);
@@ -247,6 +264,7 @@ function mount(root) {
   function buildScene() {
     layer = null;
     conflictLayer = null;
+    laneLayer = null;
     renderer?.dispose();
     renderer = null;
     // A fresh canvas per match set: the old WebGL state never carries over.
@@ -266,6 +284,8 @@ function mount(root) {
       layer = attachRecordedLayer(renderer);
       layer?.setZones(detail.layout.zones);
       conflictLayer = attachConflictLayer(renderer);
+      laneLayer = attachLaneLayer(renderer);
+      laneLayer?.setZones(detail.layout.zones);
       syncViewState();
     } catch (_) {
       renderer = null;
@@ -405,8 +425,10 @@ function mount(root) {
   function clearScene(message) {
     snapshot = null;
     conflicts = null;
+    lanes = null;
     layer?.clear();
     conflictLayer?.clear();
+    laneLayer?.clear();
     undecidedList.replaceChildren();
     undecidedCount.textContent = '0';
     for (const [list, count] of Object.values(lists)) {
@@ -437,10 +459,17 @@ function mount(root) {
     return { short: tail, long: `Vehicle ${vehicle.id}` };
   }
 
-  function showSnapshot(value, conflictBody = null) {
+  function showSnapshot(value, conflictBody = null, queueBody = null, forecastBody = null) {
     snapshot = value;
     conflicts = null;
     conflictError = '';
+    lanes = null;
+    laneError = queueBody?.error || forecastBody?.error || '';
+    if (!laneError && (queueBody || forecastBody)) {
+      try { lanes = normalizeLanesAt(queueBody, forecastBody); } catch (error) { laneError = error.message; }
+    }
+    laneLayer?.show(lanes);
+    root.dataset.laneState = lanes ? 'ready' : laneAnalyses?.queueId ? 'error' : 'none';
     if (conflictBody && conflictBody.error) conflictError = conflictBody.error;
     else if (conflictBody) {
       try { conflicts = normalizeConflictsAt(conflictBody); } catch (error) { conflictError = error.message; }
@@ -533,6 +562,111 @@ function mount(root) {
     }), 'No track gaps at this time.');
     renderCameraList();
     renderConflicts();
+    renderLanes();
+  }
+
+  /* ---------- lane states and forecasts (phases 05 and 06) ---------- */
+
+  async function loadLaneAnalyses(setId, signal) {
+    laneAnalyses = null;
+    laneStatus.textContent = 'Loading lane states…';
+    try {
+      const data = await getJSON(`${queueApi}?match_set=${encodeURIComponent(setId)}`, signal);
+      const row = (Array.isArray(data.analyses) ? data.analyses : [])[0];
+      if (!row?.id) {
+        laneStatus.textContent = 'The queue rule has not been run on this match set. The phase 05 run script does this.';
+        return;
+      }
+      laneAnalyses = { setId, queueId: String(row.id), ruleVersion: String(row.rule_version || ''), obstructions: Number(row.obstruction_count) || 0 };
+      const forecasts = await getJSON(forecastApi, signal);
+      const match = (forecasts.analyses || []).find(item => String(item.queue_analysis_id) === laneAnalyses.queueId);
+      if (match) {
+        laneAnalyses.forecastId = String(match.id);
+        laneAnalyses.forecastVersion = String(match.rule_version || '');
+      }
+      root.dataset.queueAnalysisId = laneAnalyses.queueId;
+      root.dataset.forecastAnalysisId = laneAnalyses.forecastId || '';
+      laneStatus.textContent = `Queue rule ${laneAnalyses.ruleVersion}: ${laneAnalyses.obstructions} obstruction${laneAnalyses.obstructions === 1 ? '' : 's'} in this match set.`
+        + (match ? ` Forecasts ${laneAnalyses.forecastVersion}: estimates use only observations up to the shown time.` : ' No forecast has been run yet.');
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      laneStatus.textContent = `Lane states could not be loaded. ${error.message}`;
+    }
+  }
+
+  function renderLegend() {
+    const legend = $('jr-lane-legend');
+    if (!legend || legend.childElementCount) return;
+    for (const item of LEGEND) {
+      const li = document.createElement('li');
+      const swatch = document.createElement('span');
+      swatch.className = `jr-swatch jr-swatch--${item.mark}`;
+      swatch.style.setProperty('--swatch', `var(${item.role})`);
+      swatch.setAttribute('aria-hidden', 'true');
+      li.append(swatch, document.createTextNode(item.words));
+      legend.append(li);
+    }
+  }
+
+  function renderLanes() {
+    renderLegend();
+    if (!laneAnalyses?.queueId) {
+      for (const key of ['laneVehicles', 'queues', 'forecasts']) fill(key, [], 'The queue rule has not been run on this match set.');
+      return;
+    }
+    if (!lanes) {
+      const words = laneError ? `Lane states at ${formatSeconds(t)} could not be loaded. ${laneError}` : 'Waiting for lane states at this time.';
+      for (const key of ['laneVehicles', 'queues', 'forecasts']) fill(key, [], words);
+      return;
+    }
+    const shown = lanes.vehicles.filter(vehicle => vehicle.state !== 'moving' || vehicle.emergency);
+    fill('laneVehicles', shown.map(vehicle => listButton(vehicle.id,
+      `${vehicle.stateLabel}${vehicle.emergency ? ' · emergency vehicle (detected)' : ''}`,
+      `${vehicleName(vehicle.id)} · ${vehicle.label}`,
+      [vehicle.reason || '—', vehicle.lane ? `Lane ${vehicle.lane}` : 'Not on a mapped lane'],
+      `jr-object--lane-${vehicle.state}`)),
+    `No stopped or emergency vehicle at ${formatSeconds(t)}. ${lanes.vehicles.length} moving.`);
+    const queueItems = lanes.queues.filter(item => item.isQueue || ['obstruction', 'blocked_access'].includes(item.headState)).map(item => {
+      const li = document.createElement('li');
+      li.className = 'jr-lane-row';
+      li.textContent = `${item.lane}: ${item.vehicles} vehicle${item.vehicles === 1 ? '' : 's'}${item.lengthM !== null ? `, ${item.lengthM.toFixed(0)} m` : ''} · head ${item.headStateLabel.toLowerCase()} (${item.reason || 'no reason'}).`;
+      return li;
+    });
+    fill('queues', queueItems, `No queue at ${formatSeconds(t)}.`);
+    const rows = [];
+    for (const item of lanes.forecasts) {
+      if (!lanes.queues.some(queueRow => queueRow.isQueue && queueRow.lane === item.lane)) continue;
+      const li = document.createElement('li');
+      li.className = 'jr-lane-row';
+      li.textContent = `${item.lane}: ${forecastWords(item)}`;
+      rows.push(li);
+    }
+    for (const zone of lanes.zones) {
+      if (zone.state === 'clear') continue;
+      const li = document.createElement('li');
+      li.className = `jr-lane-row jr-lane-row--${zone.state}`;
+      li.textContent = `${zoneName(zone.id)}: ${ZONE_WORDS[zone.state]}${zone.causes.length ? ` (${zone.causes.join(', ').replace(/_/g, ' ')})` : ''}.`;
+      rows.push(li);
+    }
+    for (const item of lanes.arrivals) {
+      const li = document.createElement('li');
+      li.className = 'jr-lane-row jr-lane-row--emergency';
+      li.textContent = arrivalWords(item);
+      rows.push(li);
+    }
+    for (const item of lanes.spillback) {
+      const li = document.createElement('li');
+      li.className = 'jr-lane-row jr-lane-row--warning';
+      li.textContent = `Spillback warning ${item.id} on ${item.lane}: raised ${formatSeconds(item.raisedAt)}, reaches ${item.zoneName} in ${item.label || '?'} (estimate)${item.open ? '' : `; ended ${formatSeconds(item.endAt)}`}.`;
+      rows.push(li);
+    }
+    for (const item of lanes.emergencyWarnings) {
+      const li = document.createElement('li');
+      li.className = 'jr-lane-row jr-lane-row--warning';
+      li.textContent = `Emergency access warning ${item.id}: raised ${formatSeconds(item.raisedAt)}; ${item.zoneName} ${item.zoneState === 'blocked' ? 'blocked' : 'at risk'}, arrival in about ${item.seconds === null ? '?' : item.seconds.toFixed(0)} s (estimate).`;
+      rows.push(li);
+    }
+    fill('forecasts', rows, lanes.hasForecast ? `No forecast or warning at ${formatSeconds(t)}.` : 'No forecast has been run on this queue analysis.');
   }
 
   /* ---------- possible conflicts (phase 04) ---------- */

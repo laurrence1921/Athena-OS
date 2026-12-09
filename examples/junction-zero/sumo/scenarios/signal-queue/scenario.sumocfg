@@ -1,0 +1,6 @@
+<configuration>
+  <input><net-file value="../../network/junction-signal.net.xml"/><route-files value="routes.rou.xml"/><additional-files value="signal.add.xml"/></input>
+  <time><begin value="0"/><end value="60"/><step-length value="0.2"/></time>
+  <random_number><seed value="42"/></random_number>
+  <report><no-step-log value="true"/><duration-log.disable value="true"/></report>
+</configuration>

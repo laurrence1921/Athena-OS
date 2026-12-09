@@ -4,6 +4,7 @@ from . import (
     access_views,
     autolabel_views,
     conflict_views,
+    junction_context_views as jc_views,
     dataset_views,
     detector_discovery_views,
     example_views,
@@ -59,6 +60,20 @@ urlpatterns = [
         conflict_views.conflict_analysis_at,
         name="junction-conflict-analysis-at",
     ),
+    path("api/junction/lane-geometries", jc_views.lane_geometries, name="junction-lane-geometries"),
+    path("api/junction/configurations", jc_views.configurations, name="junction-configurations"),
+    path("api/junction/queue-analyses", jc_views.queue_analyses, name="junction-queue-analyses"),
+    path("api/junction/queue-analyses/<uuid:analysis_id>", jc_views.queue_analysis_detail, name="junction-queue-analysis"),
+    path("api/junction/queue-analyses/<uuid:analysis_id>/at", jc_views.queue_analysis_at, name="junction-queue-analysis-at"),
+    path("api/junction/forecast-analyses", jc_views.forecast_analyses, name="junction-forecast-analyses"),
+    path(
+        "api/junction/forecast-analyses/<uuid:analysis_id>", jc_views.forecast_analysis_detail, name="junction-forecast-analysis"
+    ),
+    path(
+        "api/junction/forecast-analyses/<uuid:analysis_id>/at",
+        jc_views.forecast_analysis_at,
+        name="junction-forecast-analysis-at",
+    ),
     path("api/junction/match-sets", road_views.match_sets, name="junction-match-sets"),
     path("api/junction/match-sets/<uuid:match_set_id>", road_views.match_set_detail, name="junction-match-set"),
     path(
@@ -78,6 +93,17 @@ urlpatterns = [
         incident_views.access_incident_reproduce,
         name="access-incident-reproduce",
     ),
+    path(
+        "api/access-incidents/<uuid:incident_id>/recommendations",
+        jc_views.incident_recommendations,
+        name="access-incident-recommendations",
+    ),
+    path(
+        "api/access-incidents/<uuid:incident_id>/recommendations/<uuid:recommendation_id>/decision",
+        jc_views.recommendation_decision,
+        name="access-incident-recommendation-decision",
+    ),
+    path("api/access-incidents/<uuid:incident_id>/verify", jc_views.incident_verify, name="access-incident-verify"),
     path("inspect/new", vision_pages.inspect_new, name="inspect-new"),
     path("inspections", vision_pages.inspections_page, name="inspections-page"),
     path("inspections/<uuid:inspection_id>", vision_pages.inspection_report, name="inspection-report"),

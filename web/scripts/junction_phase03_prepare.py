@@ -117,10 +117,13 @@ def main() -> int:
     parser.add_argument("--offset", type=float, default=2.0, help="Seconds cut from the start of each east render.")
     parser.add_argument("--stale-scenario", default="car-breakdown")
     parser.add_argument("--stale-cut", type=float, default=15.0, help="Seconds cut from the end of the stale camera.")
+    parser.add_argument("--scenarios", default=",".join(SCENARIOS), help="Comma-separated scenarios (phase 05 adds its own).")
+    parser.add_argument("--copy-west", action="store_true", help="Copy the camera-west videos too (one folder for detection).")
     args = parser.parse_args()
+    scenarios = [item for item in args.scenarios.split(",") if item]
     args.out.mkdir(parents=True, exist_ok=True)
     manifest = {"true_offsets_seconds": {}, "renders": [], "notes": []}
-    for scenario in SCENARIOS:
+    for scenario in scenarios:
         west_labels = json.loads((args.west / f"{scenario}.camera-west.v0.labels.json").read_text())
         east_labels = json.loads((args.east / f"{scenario}.camera-east.v0.labels.json").read_text())
         fps = east_labels["fps"]
@@ -156,8 +159,12 @@ def main() -> int:
         shutil.copy2(args.west / f"{scenario}.camera-west.v0.labels.json", args.out / f"{scenario}.camera-west.v0.labels.json")
         manifest["true_offsets_seconds"][scenario] = {"camera-west": 0.0, "camera-east": args.offset}
         # The camera-west videos stay in the phase 01 folder; only their labels are copied here.
-        manifest["renders"] += [f"../simulated-footage/{scenario}.camera-west.v0.mp4", east_mp4.name]
-        if scenario == SCENARIOS[0]:
+        if args.copy_west:
+            shutil.copy2(args.west / f"{scenario}.camera-west.v0.mp4", args.out / f"{scenario}.camera-west.v0.mp4")
+            manifest["renders"] += [f"{scenario}.camera-west.v0.mp4", east_mp4.name]
+        else:
+            manifest["renders"] += [f"../simulated-footage/{scenario}.camera-west.v0.mp4", east_mp4.name]
+        if scenario == scenarios[0]:
             for labels, camera in ((west_labels, "camera-west"), (east_labels, "camera-east")):
                 refs = reference_points(labels, f"{camera}|reference-points")
                 (args.out / f"reference-points.{camera}.json").write_text(json.dumps(refs, indent=1))

@@ -1,0 +1,99 @@
+{
+  "version": "junction-playbook-1",
+  "note": "Interventions are actions outside Athena. Athena records them; it does not control signals, signs or vehicles.",
+  "entries": [
+    {
+      "id": "dismiss-permitted-emergency",
+      "situation": "Likely permitted emergency vehicle",
+      "kinds": ["blocked_access"],
+      "conditions": {"likely_permitted": true},
+      "intervention": "Dismiss as permitted after review",
+      "decision_action": "dismiss",
+      "capabilities": [],
+      "safety": [],
+      "severity": 3,
+      "expected_outcome": {"metric": "none", "description": "No action required", "within_seconds": 0},
+      "next_step": null
+    },
+    {
+      "id": "divert-emergency-and-move-driver",
+      "situation": "Blocked access with an emergency vehicle approaching",
+      "kinds": ["blocked_access", "emergency_access_conflict"],
+      "conditions": {"emergency_approaching": true, "likely_permitted": false},
+      "intervention": "Divert the emergency vehicle; ask the driver to move",
+      "decision_action": "record_response",
+      "capabilities": ["loudspeaker"],
+      "safety": [],
+      "severity": 1,
+      "expected_outcome": {"metric": "zone_clear", "hold_seconds": 5, "within_seconds": 60,
+                           "description": "Diversion acknowledged; zone clear for 5 s within 60 s"},
+      "next_step": "Send security to the access and keep the diversion in place"
+    },
+    {
+      "id": "ask-driver-to-move",
+      "situation": "Blocked access, driver may be present",
+      "kinds": ["blocked_access"],
+      "conditions": {"emergency_approaching": false, "likely_permitted": false},
+      "intervention": "Ask the driver to move (loudspeaker or roadside sign)",
+      "decision_action": "record_response",
+      "capabilities": ["loudspeaker|variable_message_sign"],
+      "safety": [],
+      "severity": 2,
+      "expected_outcome": {"metric": "zone_clear", "hold_seconds": 5, "within_seconds": 60,
+                           "description": "Zone clear for 5 s within 60 s"},
+      "next_step": "Send security to the vehicle"
+    },
+    {
+      "id": "tow-and-lane-closed",
+      "situation": "Lane obstruction (possible breakdown)",
+      "kinds": ["lane_obstruction"],
+      "conditions": {},
+      "intervention": "Request a tow; show a lane-closed message upstream",
+      "decision_action": "record_response",
+      "capabilities": ["tow_service", "variable_message_sign"],
+      "safety": [],
+      "severity": 2,
+      "expected_outcome": {"metric": "queue_not_growing", "hold_seconds": 10, "within_seconds": 90,
+                           "description": "Upstream queue stops growing within 90 s; lane clear within the tow time"},
+      "next_step": "Call the tow service again and send a traffic officer"
+    },
+    {
+      "id": "extend-green-hold-upstream",
+      "situation": "Queue spillback risk",
+      "kinds": ["queue_spillback_risk"],
+      "conditions": {},
+      "intervention": "Extend the downstream green; hold upstream traffic",
+      "decision_action": "record_response",
+      "capabilities": ["signal_priority"],
+      "safety": ["no_conflict_on_approach", "hold_queue_clear_of_zones"],
+      "severity": 2,
+      "expected_outcome": {"metric": "queue_rear_stops_before_zone", "within_seconds": 30,
+                           "description": "Queue rear stops before the zone within 30 s"},
+      "next_step": "Ask the driver at the queue head to move and divert arriving traffic"
+    },
+    {
+      "id": "slow-down-message",
+      "situation": "Possible vehicle conflict",
+      "kinds": ["possible_conflict"],
+      "conditions": {},
+      "intervention": "Show a slow-down message on the approach",
+      "decision_action": "record_response",
+      "capabilities": ["variable_message_sign"],
+      "safety": [],
+      "severity": 1,
+      "expected_outcome": {"metric": "warning_cleared", "within_seconds": 10,
+                           "description": "Warning ends with observed clearance within 10 s"},
+      "next_step": "Review the footage and send a traffic officer if the approach stays unsafe"
+    }
+  ],
+  "safety_conditions": {
+    "no_conflict_on_approach": "Do not extend a green when the phase 04 rule warns of a conflict on that approach.",
+    "hold_queue_clear_of_zones": "Do not hold upstream traffic when the held queue would reach another protected zone (phase 06 forecast)."
+  },
+  "capability_names": {
+    "variable_message_sign": "Variable message sign",
+    "signal_priority": "Signal priority",
+    "loudspeaker": "Loudspeaker",
+    "tow_service": "Tow service"
+  }
+}

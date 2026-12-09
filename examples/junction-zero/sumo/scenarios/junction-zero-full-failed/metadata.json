@@ -1,0 +1,31 @@
+{
+  "id": "junction-zero-full-failed",
+  "title": "Full demonstration: intervention fails",
+  "description": "The same start as the full demonstration, but the van does not move. Two hospital exits stay queued behind it until the end of the recording.",
+  "incident_vehicle_id": "van-01",
+  "permitted_vehicle_ids": [],
+  "vehicle_labels": {
+    "van-01": "Delivery van",
+    "exit-01": "Hospital exit car 1",
+    "exit-02": "Hospital exit car 2",
+    "ambulance-01": "Ambulance"
+  },
+  "chapters": [
+    {
+      "time": 0,
+      "label": "Start"
+    },
+    {
+      "time": 10,
+      "label": "Van blocks access"
+    },
+    {
+      "time": 22,
+      "label": "Ambulance approaching"
+    },
+    {
+      "time": 75,
+      "label": "Deadline passes"
+    }
+  ]
+}

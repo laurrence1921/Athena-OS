@@ -6,7 +6,7 @@
 import * as THREE from '../twin-viewer/node_modules/three/build/three.module.js';
 import {
   BACKGROUND_BUILDINGS, BOLLARDS, EXTENDED_MAIN_ROAD_HALF_LENGTH, POLE_HEIGHT, ROAD_SURFACE_Y, SIDEWALK,
-  STREET_LIGHTS, TREES, hashString, hospitalExtras, makeCamera, rng, sunDirection, vehicleColour,
+  STREET_LIGHTS, TREES, hashString, hospitalExtras, lightBarOn, makeCamera, rng, sunDirection, vehicleColour,
 } from './world.js';
 
 let state = null;
@@ -89,7 +89,8 @@ function onEdge(a, b, v, offset) {
 function buildVehicle(vehicle, colour, shared) {
   const group = new THREE.Group();
   const L = vehicle.length, W = vehicle.width, H = vehicle.height;
-  const van = vehicle.kind === 'van';
+  const ambulance = vehicle.kind === 'ambulance';
+  const van = vehicle.kind === 'van' || ambulance;
   const paint = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.38, metalness: 0.15 });
   const add = (geometry, material) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -142,6 +143,31 @@ function buildVehicle(vehicle, colour, shared) {
   }
   addBox(group, shared.plate, 0, 0.5, -half - 0.008, 0.52, 0.12, 0.01, { cast: false });
   addBox(group, shared.plate, 0, 0.55, half + 0.008, 0.52, 0.12, 0.01, { cast: false });
+  if (ambulance) {
+    // Procedural ambulance: chequered side band, red stripe, and a two-lamp blue light bar on the roof.
+    const yellow = new THREE.MeshStandardMaterial({ color: 0xe9d72a, roughness: 0.5 });
+    const green = new THREE.MeshStandardMaterial({ color: 0x2f8f4e, roughness: 0.5 });
+    const red = new THREE.MeshStandardMaterial({ color: 0xc8202a, roughness: 0.5 });
+    const cells = 8, cell = (L - 0.4) / cells;
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < cells; i += 1) {
+        for (let row = 0; row < 2; row += 1) {
+          const material = (i + row) % 2 === 0 ? yellow : green;
+          addBox(group, material, side * (W / 2 + 0.012), 0.75 + row * 0.32, -half + 0.2 + cell * (i + 0.5), 0.01, 0.32, cell, { cast: false });
+        }
+      }
+      addBox(group, red, side * (W / 2 + 0.012), 1.55, 0, 0.01, 0.12, L - 0.6, { cast: false });
+    }
+    for (let i = 0; i < 2; i += 1) addBox(group, i ? yellow : green, 0, 0.75 + i * 0.32, half + 0.012, W - 0.3, 0.32, 0.01, { cast: false });
+    addBox(group, shared.trim, 0, H + 0.05, -half + 1.0, W - 0.4, 0.1, 0.35);
+    const lamps = [];
+    for (const side of [-1, 1]) {
+      const material = new THREE.MeshStandardMaterial({ color: 0x1a2340, emissive: 0x000000, roughness: 0.3 });
+      addBox(group, material, side * (W / 4), H + 0.17, -half + 1.0, W / 2 - 0.3, 0.16, 0.3, { cast: false });
+      lamps.push(material);
+    }
+    group.userData.lamps = lamps;
+  }
   group.visible = false;
   return group;
 }
@@ -421,6 +447,14 @@ export function render({ index, time, vehicles, grain = 1.2 }) {
     if (!object) continue;
     object.visible = true;
     object.position.set(vehicle.x, 0, vehicle.z);
+    if (object.userData.lamps) {
+      const on = lightBarOn(vehicle, time);
+      for (const lamp of object.userData.lamps) {
+        lamp.color.setHex(on ? 0x8fb4ff : 0x1a2340);
+        lamp.emissive.setHex(on ? 0x2f6bff : 0x000000);
+        lamp.emissiveIntensity = on ? 2.4 : 0;
+      }
+    }
     object.rotation.set(0, vehicle.heading, 0);
   }
   renderer.render(scene, camera);
