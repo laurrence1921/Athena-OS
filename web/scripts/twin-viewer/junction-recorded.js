@@ -2,7 +2,9 @@
    Data comes from the owner-scoped JSON API. Positions are drawn only as a snapshot returns them
    (no interpolation). The incident timeline is fetched once per scenario and filtered by the playback time.
    Zoom and pan change the view, never the data. */
-import { briefMatchSets, normalizeTimeline, timelineAt } from './junction-brief.js';
+import {
+  RESPONDER_STEPS, accessStatus, briefMatchSets, calledAt, incidentLabels, normalizeTimeline, respondersAt, stageProgress, timelineAt,
+} from './junction-brief.js';
 import { attachLaneLayer } from './junction-lane-layer.js';
 import { LEGEND, ZONE_WORDS, arrivalWords, forecastWords, normalizeLanesAt } from './junction-lane-model.js';
 import { createJunctionRenderer } from './junction-renderer.js';
@@ -15,6 +17,8 @@ import {
 
 // During playback a snapshot may trail the clock by up to the server's hold-last window.
 const PLAY_TOLERANCE_S = 1.0;
+// The junction should fill the frame: zoom in on the renderer's default fit.
+const INITIAL_ZOOM = 1.35;
 const root = document.getElementById('jr');
 if (root) mount(root);
 
@@ -67,6 +71,14 @@ function mount(root) {
   const sourceTitle = $('jr-source-title');
   const sourceText = $('jr-source-text');
   const sourceChip = $('jr-source-chip');
+  const statusBox = $('jr-status');
+  const statusIcon = $('jr-status-icon');
+  const statusHeadline = $('jr-status-headline');
+  const statusCalled = $('jr-status-called');
+  const stepper = $('jr-stepper');
+  const detailCard = $('jr-detail-card');
+  const detailClose = $('jr-detail-close');
+  const row2 = $('jr-row2');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
 
   let detail = null;           // normalized match set detail
@@ -85,6 +97,10 @@ function mount(root) {
   let laneError = '';
   let timeline = [];           // normalized timeline entries of the shown scenario
   let timelineKey = null;      // what the list on screen was built from
+  let incidentNames = new Map(); // incident id to 'Incident 1 · van, emergency lane'
+  let stepperKey = null;
+  let calledKey = null;
+  let statusKey = null;
   let detailController = null;
   let setToken = 0;
   const scenarioLabels = new Map(); // match set id to '05 Coordinated response'
@@ -208,7 +224,7 @@ function mount(root) {
       body.hidden = false;
       empty.hidden = true;
       sceneHeading.textContent = scenarioLabels.get(id) || detail.name;
-      sceneHelp.textContent = `Isometric view · road plane in metres${detail.layoutVersion !== null ? ` · layout version ${detail.layoutVersion}` : ''}`;
+      sceneHelp.textContent = 'Isometric view · metres';
       buildScene();
       buildVideos();
       renderCameraList();
@@ -238,10 +254,8 @@ function mount(root) {
 
   function applySource() {
     const simulated = detail.source.simulated;
-    sourceTitle.textContent = simulated ? 'Simulated footage. Not a live camera feed.' : `${detail.source.label}. Not a live camera feed.`;
-    sourceText.textContent = simulated
-      ? 'The videos are rendered scenes. Positions are estimates mapped from detections in those videos.'
-      : 'Positions are estimates mapped from camera detections.';
+    sourceTitle.textContent = simulated ? 'Simulated footage, not a live camera feed.' : `${detail.source.label}, not a live camera feed.`;
+    sourceText.textContent = 'Positions and camera matches are estimates, not proof of identity.';
     sourceChip.textContent = simulated ? 'Simulated footage' : 'Recorded playback';
     root.dataset.source = simulated ? 'simulated' : 'recorded';
   }
@@ -262,7 +276,7 @@ function mount(root) {
     try {
       renderer = createJunctionRenderer({
         canvas,
-        data: { layout: detail.layout, vehicles: [], incidents: [] },
+        data: { layout: detail.layout, vehicles: [], incidents: [], view: { zoom: INITIAL_ZOOM } },
         onSelect: id => select(id, { fromScene: true }),
         onStatus: ({ state }) => setRender(state === 'ready' ? 'ready' : 'unavailable',
           state === 'ready' ? readyMessage() : 'The 3D view is unavailable. Use the position list, the details and the footage.'),
@@ -280,7 +294,7 @@ function mount(root) {
   }
 
   function readyMessage() {
-    return `${detail?.source.simulated ? 'Simulated footage' : 'Recorded playback'}. ${detail?.cameras.length || 0} camera${detail?.cameras.length === 1 ? '' : 's'} in this match set.`;
+    return `${detail?.source.simulated ? 'Simulated footage' : 'Recorded playback'}. ${detail?.cameras.length || 0} camera${detail?.cameras.length === 1 ? '' : 's'} in this scenario.`;
   }
 
   function setRender(state, message) {
@@ -345,6 +359,8 @@ function mount(root) {
     scrub.setAttribute('aria-valuetext', `${t.toFixed(1)} seconds common time`);
     root.dataset.time = t.toFixed(3);
     renderTimeline();
+    renderStepper();
+    renderCalled();
   }
 
   /** Jump to a time: the old markers go at once, then the new snapshot is requested. */
@@ -464,6 +480,7 @@ function mount(root) {
     layer?.show(value, labels);
     layer?.select(selectedId);
     renderLists();
+    renderHeadline();
     renderDetail();
     const stale = value.cameras.filter(camera => camera.status === 'stale');
     const parts = [];
@@ -529,7 +546,7 @@ function mount(root) {
         `Seen ${formatSeconds(vehicle.age)} ago · ${vehicle.sources.length} camera source${vehicle.sources.length === 1 ? '' : 's'}`],
       `jr-object--${vehicle.status}${vehicle.stale ? ' jr-object--stale' : ''}`)), 'No vehicle positions at this time.');
     fill('incidents', snapshot.incidents.map(incident => listButton(incident.id, `Incident · ${incident.state.replace(/_/g, ' ')}`,
-      `Incident ${incident.id.slice(0, 8)}`, [zoneName(incident.zoneId)])), 'No incidents at this time.');
+      incidentName(incident.id), [zoneName(incident.zoneId)])), 'No incidents at this time.');
     fill('gaps', snapshot.gaps.map(gap => {
       const item = document.createElement('li');
       item.className = 'jr-gap';
@@ -549,20 +566,22 @@ function mount(root) {
       const data = await getJSON(`${queueApi}?match_set=${encodeURIComponent(setId)}`, signal);
       const row = (Array.isArray(data.analyses) ? data.analyses : [])[0];
       if (!row?.id) {
-        laneStatus.textContent = 'The queue rule has not been run on this match set. The phase 05 run script does this.';
+        laneStatus.textContent = 'Lane analysis has not been run on this scenario.';
         return;
       }
       laneAnalyses = { setId, queueId: String(row.id), ruleVersion: String(row.rule_version || ''), obstructions: Number(row.obstruction_count) || 0 };
+      root.dataset.queueRuleVersion = laneAnalyses.ruleVersion;
       const forecasts = await getJSON(forecastApi, signal);
       const match = (forecasts.analyses || []).find(item => String(item.queue_analysis_id) === laneAnalyses.queueId);
       if (match) {
         laneAnalyses.forecastId = String(match.id);
         laneAnalyses.forecastVersion = String(match.rule_version || '');
+        root.dataset.forecastRuleVersion = laneAnalyses.forecastVersion;
       }
       root.dataset.queueAnalysisId = laneAnalyses.queueId;
       root.dataset.forecastAnalysisId = laneAnalyses.forecastId || '';
-      laneStatus.textContent = `Queue rule ${laneAnalyses.ruleVersion}: ${laneAnalyses.obstructions} obstruction${laneAnalyses.obstructions === 1 ? '' : 's'} in this match set.`
-        + (match ? ` Forecasts ${laneAnalyses.forecastVersion}: estimates use only observations up to the shown time.` : ' No forecast has been run yet.');
+      laneStatus.textContent = `${laneAnalyses.obstructions} obstruction${laneAnalyses.obstructions === 1 ? '' : 's'} in this scenario.`
+        + (match ? ' Estimates use only observations up to the shown time.' : ' No forecast has been run yet.');
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
       laneStatus.textContent = `Lane states could not be loaded. ${error.message}`;
@@ -586,7 +605,7 @@ function mount(root) {
   function renderLanes() {
     renderLegend();
     if (!laneAnalyses?.queueId) {
-      for (const key of ['laneVehicles', 'queues', 'forecasts']) fill(key, [], 'The queue rule has not been run on this match set.');
+      for (const key of ['laneVehicles', 'queues', 'forecasts']) fill(key, [], 'Lane analysis has not been run on this scenario.');
       return;
     }
     if (!lanes) {
@@ -632,14 +651,21 @@ function mount(root) {
     for (const item of lanes.spillback) {
       const li = document.createElement('li');
       li.className = 'jr-lane-row jr-lane-row--warning';
-      li.textContent = `Spillback warning ${item.id} on ${item.lane}: raised ${formatSeconds(item.raisedAt)}, reaches ${item.zoneName} in ${item.label || '?'} (estimate)${item.open ? '' : `; ended ${formatSeconds(item.endAt)}`}.`;
+      li.textContent = `Queue warning on ${item.lane}: raised ${formatSeconds(item.raisedAt)}, reaches ${item.zoneName} in ${item.label || '?'} (estimate)${item.open ? '' : `; ended ${formatSeconds(item.endAt)}`}.`;
       rows.push(li);
     }
-    for (const item of lanes.emergencyWarnings) {
-      const li = document.createElement('li');
-      li.className = 'jr-lane-row jr-lane-row--warning';
-      li.textContent = `Emergency access warning ${item.id}: raised ${formatSeconds(item.raisedAt)}; ${item.zoneName} ${item.zoneState === 'blocked' ? 'blocked' : 'at risk'}, arrival in about ${item.seconds === null ? '?' : item.seconds.toFixed(0)} s (estimate).`;
-      rows.push(li);
+    // One line per emergency warning, and none when the arrival line above already says the same.
+    if (!lanes.arrivals.some(item => item.status === 'ok')) {
+      const seen = new Set();
+      for (const item of lanes.emergencyWarnings) {
+        const key = `${item.zoneName}|${item.vehicleId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const li = document.createElement('li');
+        li.className = 'jr-lane-row jr-lane-row--warning';
+        li.textContent = `Emergency access warning: raised ${formatSeconds(item.raisedAt)}; ${item.zoneName} ${item.zoneState === 'blocked' ? 'blocked' : 'at risk'}, arrival in about ${item.seconds === null ? '?' : item.seconds.toFixed(0)} s (estimate).`;
+        rows.push(li);
+      }
     }
     fill('forecasts', rows, lanes.hasForecast ? `No forecast or warning at ${formatSeconds(t)}.` : 'No forecast has been run on this queue analysis.');
   }
@@ -651,6 +677,7 @@ function mount(root) {
     try {
       timeline = normalizeTimeline(await getJSON(`${api}/${encodeURIComponent(setId)}/timeline`, signal));
       root.dataset.timelineCount = String(timeline.length);
+      incidentNames = incidentLabels(timeline);
     } catch (error) {
       if (error?.name === 'AbortError') throw error;
       timelineStatus.textContent = `The timeline could not be loaded. ${error.message}`;
@@ -660,7 +687,17 @@ function mount(root) {
 
   function resetTimeline() {
     timeline = [];
+    incidentNames = new Map();
     timelineKey = null;
+    stepperKey = null;
+    calledKey = null;
+    statusKey = null;
+    delete root.dataset.accessLevel;
+    statusBox.dataset.level = 'unknown';
+    statusIcon.textContent = LEVEL_ICONS.unknown;
+    statusHeadline.textContent = 'Checking…';
+    statusCalled.textContent = '';
+    stepper.replaceChildren();
     delete root.dataset.timelineCount;
     timelineList.replaceChildren();
     timelineStatus.textContent = 'Loading the timeline…';
@@ -670,7 +707,8 @@ function mount(root) {
   function renderTimeline() {
     if (!detail || root.dataset.timelineCount === 'error') return;
     const shown = timelineAt(timeline, t);
-    const key = shown.map(item => `${item.id}:${item.status}`).join('|');
+    const responders = new Map(shown.filter(item => item.stage === 'respond').map(item => [item.id, respondersAt(item, t)]));
+    const key = shown.map(item => `${item.id}:${item.status}:${(responders.get(item.id) || []).map(r => r.current).join('.')}`).join('|');
     root.dataset.timelineShown = String(shown.length);
     root.dataset.timelineOngoing = String(shown.filter(item => !item.resolved).length);
     if (key === timelineKey) return;
@@ -678,33 +716,181 @@ function mount(root) {
     timelineStatus.textContent = shown.length
       ? `${shown.length} of ${timeline.length} entr${timeline.length === 1 ? 'y' : 'ies'} up to ${formatSeconds(t)}.`
       : timeline.length ? `Nothing flagged up to ${formatSeconds(t)}.` : 'Nothing was flagged. Vans queue normally and emergency access is clear.';
-    timelineList.replaceChildren(...shown.map(item => {
-      const li = document.createElement('li');
-      li.className = `jr-tl jr-tl--${item.resolved ? 'resolved' : 'ongoing'}`;
-      li.dataset.stage = item.stage;
-      li.dataset.status = item.resolved ? 'resolved' : 'ongoing';
-      const time = document.createElement('time');
-      time.className = 'jr-tl-time';
-      time.textContent = formatSeconds(item.t);
-      const text = document.createElement('p');
-      text.className = 'jr-tl-text';
-      text.textContent = item.text;
-      const status = document.createElement('span');
-      status.className = `a-chip jr-tl-status ${item.resolved ? 'a-chip--clear' : 'a-chip--attention'}`;
-      status.textContent = item.status;
-      const stage = document.createElement('span');
-      stage.className = 'jr-tl-stage';
-      stage.textContent = item.stageLabel;
-      li.append(time, stage, text, status);
-      if (item.detail) {
-        const note = document.createElement('p');
-        note.className = 'a-help jr-tl-detail';
-        note.textContent = item.detail;
-        li.append(note);
+    timelineList.replaceChildren(...shown.map(item => timelineRow(item, responders.get(item.id) || [])));
+    timelineList.parentElement.dataset.shown = String(shown.length);
+  }
+
+  function timelineRow(item, chain) {
+    const li = document.createElement('li');
+    li.className = `jr-tl jr-tl--${item.resolved ? 'resolved' : 'ongoing'}`;
+    li.dataset.stage = item.stage;
+    li.dataset.status = item.resolved ? 'resolved' : 'ongoing';
+    const time = document.createElement('time');
+    time.className = 'jr-tl-time';
+    time.textContent = formatSeconds(item.t);
+    const stage = document.createElement('span');
+    stage.className = 'jr-tl-stage';
+    stage.textContent = item.stageLabel || item.stage;
+    const main = document.createElement('div');
+    main.className = 'jr-tl-main';
+    const text = document.createElement('p');
+    text.className = 'jr-tl-text';
+    text.textContent = item.text;
+    const status = document.createElement('span');
+    status.className = `a-chip jr-tl-status ${item.resolved ? 'a-chip--clear' : 'a-chip--attention'}`;
+    status.textContent = item.status;
+    main.append(text);
+    if (item.incidentId && incidentNames.has(item.incidentId)) {
+      const tag = document.createElement('span');
+      tag.className = 'jr-tl-incident';
+      tag.textContent = incidentNames.get(item.incidentId);
+      main.append(tag);
+    }
+    if (item.detail) {
+      const note = document.createElement('p');
+      note.className = 'a-help jr-tl-detail';
+      note.textContent = item.detail;
+      main.append(note);
+    }
+    if (chain.length) main.append(responderChain(chain));
+    li.append(time, stage, main, status);
+    return li;
+  }
+
+  function responderChain(chain) {
+    const list = document.createElement('ul');
+    list.className = 'jr-resp-list';
+    list.setAttribute('aria-label', 'Who is called');
+    for (const responder of chain) {
+      const card = document.createElement('li');
+      card.className = `jr-resp${responder.called ? '' : ' jr-resp--waiting'}${responder.cleared ? ' jr-resp--cleared' : ''}`;
+      card.dataset.role = responder.roleId;
+      card.dataset.current = String(responder.current);
+      const head = document.createElement('div');
+      head.className = 'jr-resp-head';
+      const name = document.createElement('strong');
+      name.textContent = responder.role;
+      const channel = document.createElement('span');
+      channel.className = 'jr-resp-channel';
+      channel.textContent = responder.channel;
+      head.append(name, channel);
+      const task = document.createElement('p');
+      task.className = 'jr-resp-task';
+      task.textContent = responder.task;
+      const steps = document.createElement('ol');
+      steps.className = 'jr-resp-steps';
+      const now = responder.current >= 0 ? responder.steps[responder.current].label : 'Not called yet';
+      steps.setAttribute('aria-label', `${responder.role}: ${now}`);
+      for (const step of responder.steps) {
+        const item = document.createElement('li');
+        item.className = `jr-resp-step${step.reached ? ' is-reached' : ''}${step.current ? ' is-current' : ''}`;
+        if (step.current) item.setAttribute('aria-current', 'step');
+        const label = document.createElement('span');
+        label.className = 'jr-resp-step-label';
+        label.textContent = step.label;
+        const when = document.createElement('span');
+        when.className = 'jr-resp-step-time';
+        when.textContent = step.t === null ? '–' : formatSeconds(step.t);
+        item.append(label, when);
+        if (step.source === 'estimate' && step.t !== null) {
+          const badge = document.createElement('span');
+          badge.className = 'jr-est';
+          badge.textContent = 'est.';
+          badge.title = 'Expected timing from the playbook, not recorded.';
+          item.append(badge);
+        }
+        steps.append(item);
       }
+      card.append(head, task, steps);
+      list.append(card);
+    }
+    return list;
+  }
+
+  /* ---------- headline status, stepper, who is called ---------- */
+
+  const LEVEL_ICONS = { clear: '✓', resolved: '✓', at_risk: '!', blocked: '✕', unknown: '…' };
+
+  function renderHeadline() {
+    if (!detail) return;
+    let status = accessStatus({ lanes, entries: timeline, t });
+    if (!lanes && snapshot && !laneAnalyses?.queueId) {
+      status = { level: 'unknown', word: 'UNKNOWN', detail: 'no lane analysis', phrase: 'UNKNOWN — no lane analysis', text: 'Hospital access UNKNOWN — no lane analysis' };
+    } else if (!lanes) {
+      return; // keep the last word while the next snapshot loads
+    }
+    if (status.phrase === statusKey) return;
+    statusKey = status.phrase;
+    statusBox.dataset.level = status.level;
+    statusIcon.textContent = LEVEL_ICONS[status.level];
+    statusHeadline.textContent = status.phrase;
+    root.dataset.accessLevel = status.level;
+  }
+
+  function renderCalled() {
+    if (!detail) return;
+    const called = calledAt(timeline, t);
+    const key = JSON.stringify(called);
+    if (key === calledKey) return;
+    calledKey = key;
+    let words;
+    if (called.active.length) {
+      words = `Called: ${called.active.map(item => `${item.role} (${item.step.toLowerCase()}${item.estimated ? ', est.' : ''})`).join(' · ')}`;
+    } else if (called.cleared.length) {
+      words = `Responders cleared: ${called.cleared.join(', ')}`;
+    } else if (called.respondShown) {
+      words = 'Response recommended';
+    } else {
+      words = 'No one called yet';
+    }
+    statusCalled.textContent = words;
+    statusCalled.dataset.called = String(called.active.length);
+  }
+
+  function renderStepper() {
+    if (!detail?.range) return;
+    const progress = stageProgress(timeline, t, detail.range.start);
+    const key = progress.map(item => `${item.reached ? 1 : 0}${item.current ? 'c' : ''}${item.verified ? 'v' : ''}${item.t}`).join('|');
+    if (key === stepperKey) return;
+    const hadFocus = stepper.contains(document.activeElement) ? document.activeElement.dataset.stage : null;
+    stepperKey = key;
+    stepper.replaceChildren(...progress.map((stage, index) => {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `jr-step${stage.reached ? ' is-reached' : ''}${stage.current ? ' is-current' : ''}${stage.available ? '' : ' is-na'}`;
+      button.dataset.stage = stage.id;
+      button.dataset.testid = `jr-step-${stage.id}`;
+      if (stage.current) button.setAttribute('aria-current', 'step');
+      const number = document.createElement('span');
+      number.className = 'jr-step-n';
+      number.setAttribute('aria-hidden', 'true');
+      number.textContent = stage.reached && !stage.current ? '✓' : String(index + 1);
+      const label = document.createElement('span');
+      label.className = 'jr-step-label';
+      label.textContent = stage.label;
+      const when = document.createElement('span');
+      when.className = 'jr-step-time';
+      when.textContent = !stage.available ? 'not needed' : formatSeconds(stage.t);
+      if (stage.verified) button.dataset.verified = 'true';
+      button.append(number, label, when);
+      if (stage.available) {
+        button.title = `Jump to ${stage.label} at ${formatSeconds(stage.t)}`;
+        button.addEventListener('click', () => { pause(); seek(stage.t); });
+      } else {
+        button.setAttribute('aria-disabled', 'true');
+        button.title = 'Nothing in this scenario reaches this stage.';
+      }
+      li.append(button);
       return li;
     }));
-    timelineList.parentElement.dataset.shown = String(shown.length);
+    if (hadFocus) stepper.querySelector(`[data-stage="${hadFocus}"]`)?.focus();
+  }
+
+  function incidentName(id) {
+    if (incidentNames.has(id)) return incidentNames.get(id);
+    const index = (snapshot?.incidents || []).findIndex(item => item.id === id);
+    return `Incident ${incidentNames.size + Math.max(index, 0) + 1}`;
   }
 
   function vehicleName(id) {
@@ -753,6 +939,8 @@ function mount(root) {
   }
 
   function resetDetail() {
+    detailCard.hidden = true;
+    row2.classList.remove('jr-row2--detail');
     detailKind.textContent = 'Nothing selected';
     detailName.textContent = 'Choose a vehicle';
     detailText.textContent = 'Select a marker in the scene or a row in the position list.';
@@ -760,6 +948,8 @@ function mount(root) {
     sourcesList.replaceChildren();
     sourcesWrap.hidden = true;
   }
+
+  detailClose.addEventListener('click', () => select(null));
 
   function addDetail(label, value) {
     const row = document.createElement('div');
@@ -777,6 +967,8 @@ function mount(root) {
 
   function renderDetail() {
     if (!selectedId || !detail) return resetDetail();
+    detailCard.hidden = false;
+    row2.classList.add('jr-row2--detail');
     detailList.replaceChildren();
     sourcesList.replaceChildren();
     sourcesWrap.hidden = true;
@@ -853,8 +1045,8 @@ function mount(root) {
       const link = document.createElement('a');
       link.className = 'a-btn a-btn--sm a-btn--ghost';
       link.href = incident.url;
-      link.textContent = `Open incident ${String(incident.id).slice(0, 8)}`;
-      link.setAttribute('aria-label', `Open incident ${incident.id} in incident review`);
+      link.textContent = `Open ${incidentName(incident.id).split(' · ')[0].toLowerCase()}`;
+      link.setAttribute('aria-label', `Open ${incidentName(incident.id)} in incident review`);
       actions.append(link);
     }
     item.append(title, facts, actions);
@@ -863,7 +1055,7 @@ function mount(root) {
 
   function renderIncidentDetail(incident) {
     detailKind.textContent = 'Incident';
-    setTitle(`Incident ${incident.id}`);
+    setTitle(incidentName(incident.id));
     detailText.textContent = 'An incident from the access rule is open at this time. Review it in incident review.';
     addDetail('State', incident.state.replace(/_/g, ' '));
     addDetail('Zone', zoneName(incident.zoneId));
@@ -943,6 +1135,16 @@ function mount(root) {
       message.className = 'jr-video-message';
       message.setAttribute('role', 'status');
       frameBox.append(video, message);
+      const line = document.createElement('p');
+      line.className = 'jr-video-line';
+      line.append(document.createTextNode('Footage time '));
+      const local = document.createElement('strong');
+      local.textContent = '–';
+      line.append(local);
+      const more = document.createElement('details');
+      more.className = 'jr-video-more';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Camera details';
       const facts = document.createElement('dl');
       facts.className = 'jr-video-facts';
       const fact = (label, value) => {
@@ -955,9 +1157,9 @@ function mount(root) {
         facts.append(row);
         return definition;
       };
-      const local = fact('Local time', '–');
       fact('Clock offset', camera.offsetKnown ? `${formatSigned(camera.offset)}${camera.residual !== null ? ` ± ${camera.residual.toFixed(2)} s` : ' · error unknown'}` : 'Unknown. Treated as 0 s.');
       fact('Calibration check', `${camera.rmsCheck === null ? 'unknown' : `${formatMetres(camera.rmsCheck, 2)} RMS`}${camera.calibrationStatus === 'needs_review' ? ' · needs review' : ''}`);
+      more.append(summary, facts);
       const panel = { camera, video, message, status, local, card, title, manual: false, ready: false, failed: false };
       if (camera.contentUrl) {
         video.addEventListener('loadedmetadata', () => {
@@ -976,7 +1178,10 @@ function mount(root) {
         showPanelMessage(panel, 'No footage is stored for this camera.');
         status.textContent = 'Unavailable';
       }
-      card.append(head, frameBox, facts);
+      const foot = document.createElement('div');
+      foot.className = 'jr-video-foot';
+      foot.append(line, more);
+      card.append(head, frameBox, foot);
       videos.append(card);
       panels.set(camera.sourceId, panel);
     }

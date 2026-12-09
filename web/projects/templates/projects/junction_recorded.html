@@ -3,34 +3,24 @@
 {% block extra_css %}<link rel="stylesheet" href="{% static 'projects/junction.css' %}"><link rel="stylesheet" href="{% static 'projects/junction-recorded.css' %}">{% endblock %}
 {% block content %}
 <div id="jr" class="junction jr" data-testid="junction-recorded" data-api="/api/junction/match-sets" data-queue-api="/api/junction/queue-analyses" data-forecast-api="/api/junction/forecast-analyses" data-render-state="loading">
-  <header class="a-pagehead junction-pagehead">
-    <div>
+  <header class="jr-head">
+    <div class="jr-head-title">
       <p class="a-eyebrow">Junction Zero</p>
       <h1 class="a-h1">Operator dashboard</h1>
-      <p class="a-lead">Observe, predict, detect, assess, respond and verify at the hospital entrance. Pick a scenario, then move through time to see the scene, the footage and the incident timeline together.</p>
     </div>
-    <div class="junction-page-actions">
+    <div class="jr-head-tools">
       <span class="a-chip a-chip--attention" id="jr-source-chip" data-testid="jr-source-chip">Recorded playback</span>
-    </div>
-  </header>
-
-  <div class="a-note a-note--warn junction-source-note" id="jr-source-note" data-testid="jr-source-notice">
-    {% icon "info" 20 %}
-    <div><p><strong id="jr-source-title">Recorded playback. Not a live camera feed.</strong> <span id="jr-source-text">Positions are estimates mapped from camera detections.</span></p><p>A match between cameras is an estimate that two cameras saw the same vehicle. It does not prove identity.</p></div>
-  </div>
-
-  <div class="a-note a-note--bad jr-error" id="jr-error" role="alert" data-testid="jr-error" hidden>{% icon "alert" 20 %}<p id="jr-error-text"></p></div>
-
-  <section class="a-card jr-chooser" aria-labelledby="jr-chooser-heading">
-    <div class="a-card-body jr-chooser-body">
-      <h2 class="a-sr" id="jr-chooser-heading">Scenario</h2>
       <div class="jr-chooser-field">
         <label class="a-label" for="jr-set">Scenario</label>
         <select class="a-select" id="jr-set" data-testid="jr-set" disabled><option value="">Loading scenarios…</option></select>
       </div>
-      <p class="a-help" id="jr-set-help" data-testid="jr-set-help" role="status" aria-live="polite">Loading scenarios…</p>
     </div>
-  </section>
+    <p class="a-sr" id="jr-set-help" data-testid="jr-set-help" role="status" aria-live="polite">Loading scenarios…</p>
+  </header>
+
+  <p class="jr-disclaimer" id="jr-source-note" data-testid="jr-source-notice">{% icon "info" 16 %}<span><strong id="jr-source-title">Simulated footage, not a live camera feed.</strong> <span id="jr-source-text">Camera matches are estimates, not proof of identity.</span></span></p>
+
+  <div class="a-note a-note--bad jr-error" id="jr-error" role="alert" data-testid="jr-error" hidden>{% icon "alert" 20 %}<p id="jr-error-text"></p></div>
 
   <div class="a-card a-card--pad jr-empty" id="jr-empty" data-testid="jr-empty" hidden>
     {% icon "layers" 32 %}
@@ -39,71 +29,77 @@
   </div>
 
   <div id="jr-body" hidden>
-    <div class="junction-grid jr-grid">
-      <section class="a-card junction-scene-panel" aria-labelledby="jr-scene-heading">
-        <div class="a-card-head junction-scene-head">
-          <div><h2 class="a-h2" id="jr-scene-heading">Shared junction</h2>
-          <p class="a-help" id="jr-scene-help">Isometric view <span aria-hidden="true">·</span> road plane in metres</p></div>
-          <span class="a-tag">Orthographic</span>
+    <section class="jr-status" id="jr-status" data-level="unknown" data-testid="jr-status" aria-label="Hospital access status">
+      <div class="jr-status-main">
+        <span class="jr-status-icon" id="jr-status-icon" aria-hidden="true"></span>
+        <div class="jr-status-words">
+          <p class="jr-status-label">Hospital access</p>
+          <p class="jr-status-headline" id="jr-status-headline" data-testid="jr-status-headline" role="status" aria-live="polite">Checking…</p>
+          <p class="jr-status-called" id="jr-status-called" data-testid="jr-status-called"></p>
         </div>
-        <div class="junction-controls" role="group" aria-label="View controls">
-          <div class="junction-control-group" role="group" aria-label="Zoom">
-            <button class="a-btn a-btn--sm" type="button" data-jr-action="zoom-out" data-testid="jr-zoom-out" aria-label="Zoom out" disabled><span aria-hidden="true">−</span><span>Zoom out</span></button>
-            <button class="a-btn a-btn--sm" type="button" data-jr-action="zoom-in" data-testid="jr-zoom-in" aria-label="Zoom in" disabled><span aria-hidden="true">+</span><span>Zoom in</span></button>
-          </div>
-          <div class="junction-control-group junction-pan" role="group" aria-label="Pan view">
-            <button class="a-iconbtn" type="button" data-jr-action="pan-left" aria-label="Pan left" disabled>{% icon "back" 16 %}</button>
-            <button class="a-iconbtn" type="button" data-jr-action="pan-up" aria-label="Pan up" disabled>{% icon "arrow-up" 16 %}</button>
-            <button class="a-iconbtn" type="button" data-jr-action="pan-down" aria-label="Pan down" disabled>{% icon "arrow-down" 16 %}</button>
-            <button class="a-iconbtn" type="button" data-jr-action="pan-right" aria-label="Pan right" disabled>{% icon "arrow" 16 %}</button>
-          </div>
-          <button class="a-btn a-btn--sm" type="button" data-jr-action="reset" data-testid="jr-reset" disabled>{% icon "refresh" 16 %}Reset view</button>
+      </div>
+      <ol class="jr-stepper" id="jr-stepper" data-testid="jr-stepper" aria-label="Response sequence. Choose a stage to jump to it."></ol>
+    </section>
+
+    <div class="jr-top">
+      <section class="a-card jr-map" aria-labelledby="jr-scene-heading">
+        <div class="jr-card-head">
+          <h2 class="a-h2" id="jr-scene-heading">Shared junction</h2>
+          <p class="a-help" id="jr-scene-help">Isometric view</p>
         </div>
-        <div class="junction-stage" id="jr-stage">
+        <div class="junction-stage jr-stage" id="jr-stage">
           <canvas id="jr-canvas" data-testid="jr-canvas" role="img" aria-label="Isometric view of the junction with recorded vehicle positions" aria-describedby="jr-canvas-description jr-render-status">
-            Use the position list below to inspect vehicles, cameras and incidents.
+            Open Analysis details below for the list of positions.
           </canvas>
           <div class="junction-fallback" id="jr-fallback" hidden>
             {% icon "layers" 36 %}
             <h3 class="a-h3" id="jr-fallback-heading">3D view unavailable</h3>
             <p id="jr-fallback-text">You can still use the position list, the details and the footage.</p>
           </div>
-        </div>
-        <div class="junction-playback jr-playback" data-testid="jr-playback">
-          <div class="junction-playback-row">
-            <button type="button" class="a-btn a-btn--primary a-btn--sm" id="jr-play" data-testid="jr-play" aria-pressed="false" disabled>Play</button>
-            <button type="button" class="a-btn a-btn--sm" id="jr-back" data-testid="jr-back" disabled>Back 1 s</button>
-            <button type="button" class="a-btn a-btn--sm" id="jr-forward" data-testid="jr-forward" disabled>Forward 1 s</button>
-            <output id="jr-time" for="jr-scrub" data-testid="jr-time">–</output>
+          <div class="jr-map-tools" role="group" aria-label="View controls">
+            <button class="a-iconbtn" type="button" data-jr-action="zoom-in" data-testid="jr-zoom-in" aria-label="Zoom in" disabled><span aria-hidden="true">+</span></button>
+            <button class="a-iconbtn" type="button" data-jr-action="zoom-out" data-testid="jr-zoom-out" aria-label="Zoom out" disabled><span aria-hidden="true">−</span></button>
+            <button class="a-iconbtn" type="button" data-jr-action="pan-left" aria-label="Pan left" disabled>{% icon "back" 16 %}</button>
+            <button class="a-iconbtn" type="button" data-jr-action="pan-up" aria-label="Pan up" disabled>{% icon "arrow-up" 16 %}</button>
+            <button class="a-iconbtn" type="button" data-jr-action="pan-down" aria-label="Pan down" disabled>{% icon "arrow-down" 16 %}</button>
+            <button class="a-iconbtn" type="button" data-jr-action="pan-right" aria-label="Pan right" disabled>{% icon "arrow" 16 %}</button>
+            <button class="a-iconbtn" type="button" data-jr-action="reset" data-testid="jr-reset" aria-label="Reset view" disabled>{% icon "refresh" 16 %}</button>
           </div>
-          <label class="a-sr" for="jr-scrub">Common time in seconds</label>
-          <input type="range" id="jr-scrub" data-testid="jr-scrub" min="0" max="0" step="0.1" value="0" disabled>
-          <p class="a-help jr-snapshot-status" id="jr-snapshot-status" data-testid="jr-snapshot-status" role="status" aria-live="polite"></p>
         </div>
-        <div class="junction-scene-footer">
-          <p class="a-help" id="jr-render-status" data-testid="jr-render-status">Loading the junction…</p>
-          <p class="a-help" id="jr-canvas-description">Select a marker in the scene or use the position list. Zoom and pan change only the view.</p>
-          <ul class="junction-legend jr-legend" aria-label="Scene legend">
-            <li><span class="jr-key jr-key--matched" aria-hidden="true"></span>Matched across cameras</li>
-            <li><span class="jr-key jr-key--single" aria-hidden="true"></span>One camera only</li>
-            <li><span class="jr-key jr-key--uncertain" aria-hidden="true"></span>Uncertain match (dashed)</li>
-            <li><span class="jr-key jr-key--stale" aria-hidden="true"></span>Stale: older than 0.5 s (faded)</li>
-            <li><span class="jr-key jr-key--coverage" aria-hidden="true"></span>Camera coverage</li>
-            <li><span class="junction-key junction-key--zone" aria-hidden="true"></span>Protected access</li>
-            <li><span class="jr-key jr-key--incident" aria-hidden="true">!</span>Incident</li>
-                                  </ul>
-          <p class="a-help jr-legend-note">The ring around a marker shows the position uncertainty (about 95 %).</p>
-        </div>
+        <p class="a-sr" id="jr-render-status" data-testid="jr-render-status">Loading the junction…</p>
+        <p class="a-sr" id="jr-canvas-description">Zoom and pan change only the view. Open Analysis details for the position list.</p>
       </section>
 
-      <div class="jr-side">
+      <section class="a-card jr-footage" aria-labelledby="jr-footage-heading">
+        <div class="jr-card-head">
+          <h2 class="a-h2" id="jr-footage-heading">Camera footage</h2>
+          <p class="a-help">Synced to the playback time</p>
+        </div>
+        <div class="jr-videos" id="jr-videos" data-testid="jr-videos"></div>
+      </section>
+
+      <div class="jr-playback" data-testid="jr-playback">
+        <div class="jr-playback-row">
+          <button type="button" class="a-btn a-btn--primary a-btn--sm" id="jr-play" data-testid="jr-play" aria-pressed="false" disabled>Play</button>
+          <button type="button" class="a-btn a-btn--sm" id="jr-back" data-testid="jr-back" disabled>Back 1 s</button>
+          <button type="button" class="a-btn a-btn--sm" id="jr-forward" data-testid="jr-forward" disabled>Forward 1 s</button>
+          <label class="a-sr" for="jr-scrub">Common time in seconds</label>
+          <input type="range" id="jr-scrub" data-testid="jr-scrub" min="0" max="0" step="0.1" value="0" disabled>
+          <output id="jr-time" for="jr-scrub" data-testid="jr-time">–</output>
+        </div>
+        <p class="a-help jr-snapshot-status" id="jr-snapshot-status" data-testid="jr-snapshot-status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <div class="jr-row2" id="jr-row2">
       <section class="a-card jr-timeline" aria-labelledby="jr-timeline-heading" data-testid="jr-timeline">
-        <div class="a-card-head"><div><h2 class="a-h2" id="jr-timeline-heading">Incident timeline</h2>
-          <p class="a-help" id="jr-timeline-status" data-testid="jr-timeline-status" role="status" aria-live="polite">Loading the timeline…</p></div></div>
+        <div class="jr-card-head"><h2 class="a-h2" id="jr-timeline-heading">Incident timeline</h2>
+          <p class="a-help" id="jr-timeline-status" data-testid="jr-timeline-status" role="status" aria-live="polite">Loading the timeline…</p></div>
         <ol class="jr-timeline-list" id="jr-timeline-list" data-testid="jr-timeline-list" aria-label="What has happened up to the shown time"></ol>
       </section>
-      <aside class="a-card junction-selection jr-detail" aria-labelledby="jr-detail-heading" data-testid="jr-detail">
-        <div class="a-card-head"><h2 class="a-h2" id="jr-detail-heading">Details</h2></div>
+      <aside class="a-card junction-selection jr-detail" id="jr-detail-card" aria-labelledby="jr-detail-heading" data-testid="jr-detail" hidden>
+        <div class="jr-card-head"><h2 class="a-h2" id="jr-detail-heading">Details</h2>
+          <button type="button" class="a-btn a-btn--sm a-btn--ghost" id="jr-detail-close">Close</button></div>
         <div class="a-card-body">
           <p class="a-eyebrow" id="jr-detail-kind">Nothing selected</p>
           <h3 class="junction-selection-title" id="jr-detail-name" data-testid="jr-detail-name" aria-live="polite">Choose a vehicle</h3>
@@ -115,57 +111,69 @@
           </div>
         </div>
       </aside>
-      </div>
     </div>
 
-    <section class="a-card jr-lanes" aria-labelledby="jr-lanes-heading" data-testid="jr-lanes">
-      <div class="a-card-head"><div><h2 class="a-h2" id="jr-lanes-heading">Lane states and forecasts</h2><p class="a-help" id="jr-lane-status" data-testid="jr-lane-status" role="status" aria-live="polite">Loading lane states…</p></div></div>
-      <div class="a-card-body jr-lanes-body">
-        <p class="a-help">Lane states are measured from mapped camera positions at the shown time. Forecasts and arrival times are estimates from observations up to that time; they never change a measured state. "Emergency vehicle (detected)" is a detector result, not a confirmed permit.</p>
-        <ul class="jr-legend" id="jr-lane-legend" aria-label="What the marks in the 3D view mean" data-testid="jr-lane-legend"></ul>
-        <div class="junction-object-groups jr-object-groups jr-lane-groups">
-          <section class="junction-object-group" aria-labelledby="jr-lane-vehicles-heading">
-            <h3 class="a-h3" id="jr-lane-vehicles-heading">Stopped and emergency vehicles <span id="jr-lane-vehicle-count">0</span></h3>
-            <ul class="junction-object-list" id="jr-lane-vehicle-list" data-testid="jr-lane-vehicle-list"></ul>
+    <details class="a-card jr-analysis" id="jr-analysis" data-testid="jr-analysis">
+      <summary><span class="a-h2">Analysis details</span><span class="a-help">Lane states, forecasts, positions and map legend</span></summary>
+
+      <section class="jr-lanes" aria-labelledby="jr-lanes-heading" data-testid="jr-lanes">
+        <div class="jr-sub-head"><h3 class="a-h3" id="jr-lanes-heading">Lane states and forecasts</h3><p class="a-help" id="jr-lane-status" data-testid="jr-lane-status" role="status" aria-live="polite">Loading lane states…</p></div>
+        <div class="jr-lanes-body">
+          <p class="a-help">Lane states are measured from mapped camera positions at the shown time. Forecasts and arrival times are estimates from observations up to that time; they never change a measured state. "Emergency vehicle (detected)" is a detector result, not a confirmed permit.</p>
+          <div class="junction-object-groups jr-object-groups jr-lane-groups">
+            <section class="junction-object-group" aria-labelledby="jr-lane-vehicles-heading">
+              <h4 class="a-h3" id="jr-lane-vehicles-heading">Stopped and emergency vehicles <span id="jr-lane-vehicle-count">0</span></h4>
+              <ul class="junction-object-list" id="jr-lane-vehicle-list" data-testid="jr-lane-vehicle-list"></ul>
+            </section>
+            <section class="junction-object-group" aria-labelledby="jr-queues-heading">
+              <h4 class="a-h3" id="jr-queues-heading">Queues <span id="jr-queue-count">0</span></h4>
+              <ul class="jr-lane-list" id="jr-queue-list" data-testid="jr-queue-list"></ul>
+            </section>
+            <section class="junction-object-group" aria-labelledby="jr-forecasts-heading">
+              <h4 class="a-h3" id="jr-forecasts-heading">Forecasts and warnings <span id="jr-forecast-count">0</span></h4>
+              <ul class="jr-lane-list" id="jr-forecast-list" data-testid="jr-forecast-list"></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <section class="jr-objects" aria-labelledby="jr-objects-heading">
+        <div class="jr-sub-head"><h3 class="a-h3" id="jr-objects-heading">Positions at this time</h3><p class="a-help">A text alternative to the 3D view. Choose a row to see its details.</p></div>
+        <div class="junction-object-groups jr-object-groups">
+          <section class="junction-object-group" aria-labelledby="jr-vehicles-heading">
+            <h4 class="a-h3" id="jr-vehicles-heading">Vehicles <span id="jr-vehicle-count">0</span></h4>
+            <ul class="junction-object-list" id="jr-vehicle-list" data-testid="jr-vehicle-list"></ul>
           </section>
-          <section class="junction-object-group" aria-labelledby="jr-queues-heading">
-            <h3 class="a-h3" id="jr-queues-heading">Queues <span id="jr-queue-count">0</span></h3>
-            <ul class="jr-lane-list" id="jr-queue-list" data-testid="jr-queue-list"></ul>
+          <section class="junction-object-group" aria-labelledby="jr-incidents-heading">
+            <h4 class="a-h3" id="jr-incidents-heading">Incidents <span id="jr-incident-count">0</span></h4>
+            <ul class="junction-object-list" id="jr-incident-list" data-testid="jr-incident-list"></ul>
           </section>
-          <section class="junction-object-group" aria-labelledby="jr-forecasts-heading">
-            <h3 class="a-h3" id="jr-forecasts-heading">Forecasts and warnings <span id="jr-forecast-count">0</span></h3>
-            <ul class="jr-lane-list" id="jr-forecast-list" data-testid="jr-forecast-list"></ul>
+          <section class="junction-object-group" aria-labelledby="jr-cameras-heading">
+            <h4 class="a-h3" id="jr-cameras-heading">Cameras <span id="jr-camera-count">0</span></h4>
+            <ul class="junction-object-list" id="jr-camera-list" data-testid="jr-camera-list"></ul>
+          </section>
+          <section class="junction-object-group" aria-labelledby="jr-gaps-heading">
+            <h4 class="a-h3" id="jr-gaps-heading">Track gaps <span id="jr-gap-count">0</span></h4>
+            <ul class="junction-object-list" id="jr-gap-list" data-testid="jr-gap-list"></ul>
           </section>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="a-card jr-footage" aria-labelledby="jr-footage-heading">
-      <div class="a-card-head"><div><h2 class="a-h2" id="jr-footage-heading">Camera footage</h2><p class="a-help">Each video follows the common time: local time = common time − clock offset.</p></div></div>
-      <div class="jr-videos" id="jr-videos" data-testid="jr-videos"></div>
-    </section>
-
-    <section class="a-card junction-objects jr-objects" aria-labelledby="jr-objects-heading">
-      <div class="a-card-head junction-objects-head"><div><h2 class="a-h2" id="jr-objects-heading">Positions at this time</h2><p class="a-help">A text alternative to the 3D view. Choose a row to see its details.</p></div><span class="a-tag">Keyboard accessible</span></div>
-      <div class="junction-object-groups jr-object-groups">
-        <section class="junction-object-group" aria-labelledby="jr-vehicles-heading">
-          <h3 class="a-h3" id="jr-vehicles-heading">Vehicles <span id="jr-vehicle-count">0</span></h3>
-          <ul class="junction-object-list" id="jr-vehicle-list" data-testid="jr-vehicle-list"></ul>
-        </section>
-        <section class="junction-object-group" aria-labelledby="jr-incidents-heading">
-          <h3 class="a-h3" id="jr-incidents-heading">Incidents <span id="jr-incident-count">0</span></h3>
-          <ul class="junction-object-list" id="jr-incident-list" data-testid="jr-incident-list"></ul>
-        </section>
-        <section class="junction-object-group" aria-labelledby="jr-cameras-heading">
-          <h3 class="a-h3" id="jr-cameras-heading">Cameras <span id="jr-camera-count">0</span></h3>
-          <ul class="junction-object-list" id="jr-camera-list" data-testid="jr-camera-list"></ul>
-        </section>
-        <section class="junction-object-group" aria-labelledby="jr-gaps-heading">
-          <h3 class="a-h3" id="jr-gaps-heading">Track gaps <span id="jr-gap-count">0</span></h3>
-          <ul class="junction-object-list" id="jr-gap-list" data-testid="jr-gap-list"></ul>
-        </section>
-      </div>
-    </section>
+      <section class="jr-legend-wrap" aria-labelledby="jr-legend-heading">
+        <div class="jr-sub-head"><h3 class="a-h3" id="jr-legend-heading">Map legend</h3></div>
+        <ul class="junction-legend jr-legend" aria-label="Scene legend">
+          <li><span class="jr-key jr-key--matched" aria-hidden="true"></span>Matched across cameras</li>
+          <li><span class="jr-key jr-key--single" aria-hidden="true"></span>One camera only</li>
+          <li><span class="jr-key jr-key--uncertain" aria-hidden="true"></span>Uncertain match (dashed)</li>
+          <li><span class="jr-key jr-key--stale" aria-hidden="true"></span>Stale: older than 0.5 s (faded)</li>
+          <li><span class="jr-key jr-key--coverage" aria-hidden="true"></span>Camera coverage</li>
+          <li><span class="junction-key junction-key--zone" aria-hidden="true"></span>Protected access</li>
+          <li><span class="jr-key jr-key--incident" aria-hidden="true">!</span>Incident</li>
+        </ul>
+        <ul class="jr-legend" id="jr-lane-legend" aria-label="What the marks in the 3D view mean" data-testid="jr-lane-legend"></ul>
+        <p class="a-help jr-legend-note">The ring around a marker shows the position uncertainty (about 95 %).</p>
+      </section>
+    </details>
   </div>
 </div>
 {% endblock %}
