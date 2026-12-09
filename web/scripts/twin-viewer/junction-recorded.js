@@ -49,6 +49,7 @@ function mount(root) {
   const sceneHeading = $('jr-scene-heading');
   const sceneHelp = $('jr-scene-help');
   const viewControls = [...root.querySelectorAll('[data-jr-action]')];
+  const fullscreenButton = $('jr-fullscreen');
   const playButton = $('jr-play');
   const backButton = $('jr-back');
   const forwardButton = $('jr-forward');
@@ -86,6 +87,7 @@ function mount(root) {
   let lastVideoSync = 0;
   let selectedId = null;
   let renderer = null;
+  let orientation = 'isometric';
   let layer = null;
   let conflictLayer = null;
   let laneLayer = null;
@@ -221,7 +223,7 @@ function mount(root) {
       body.hidden = false;
       empty.hidden = true;
       sceneHeading.textContent = detail.name;
-      sceneHelp.textContent = `Isometric view · road plane in metres${detail.layoutVersion !== null ? ` · layout version ${detail.layoutVersion}` : ''}`;
+      updateOrientationLabel();
       buildScene();
       buildVideos();
       renderCameraList();
@@ -251,7 +253,7 @@ function mount(root) {
 
   function applySource() {
     const simulated = detail.source.simulated;
-    sourceTitle.textContent = simulated ? 'Simulated footage. Not a live camera feed.' : `${detail.source.label}. Not a live camera feed.`;
+    sourceTitle.textContent = simulated ? 'Simulated camera recordings.' : `${detail.source.label}.`;
     sourceText.textContent = simulated
       ? 'The videos are rendered scenes. Positions are estimates mapped from detections in those videos.'
       : 'Positions are estimates mapped from camera detections.';
@@ -281,6 +283,7 @@ function mount(root) {
         onStatus: ({ state }) => setRender(state === 'ready' ? 'ready' : 'unavailable',
           state === 'ready' ? readyMessage() : 'The 3D view is unavailable. Use the position list, the details and the footage.'),
       });
+      renderer.setOrientation(orientation);
       layer = attachRecordedLayer(renderer);
       layer?.setZones(detail.layout.zones);
       conflictLayer = attachConflictLayer(renderer);
@@ -321,19 +324,52 @@ function mount(root) {
     root.dataset.viewElevation = String(view.elevation);
   }
 
+  function updateOrientationLabel() {
+    const mode = orientation === 'overhead' ? 'Overhead' : 'Isometric';
+    const version = detail?.layoutVersion;
+    sceneHelp.textContent = `${mode} view · road plane in metres${version == null ? '' : ` · layout version ${version}`}`;
+    $('jr-canvas')?.setAttribute('aria-label', `${mode} map with recorded vehicle positions`);
+    for (const button of viewControls.filter(control => control.hasAttribute('aria-pressed'))) {
+      button.setAttribute('aria-pressed', String(button.dataset.jrAction === orientation));
+    }
+  }
+
   for (const button of viewControls) {
     button.addEventListener('click', () => {
       if (!renderer) return;
       const action = button.dataset.jrAction;
+      if (action === 'isometric' || action === 'overhead') {
+        orientation = action;
+        renderer.setOrientation(orientation);
+        updateOrientationLabel();
+        syncViewState();
+        return;
+      }
+      const across = orientation === 'overhead' ? 0 : 3;
       if (action === 'zoom-in') renderer.zoom(1.2);
       else if (action === 'zoom-out') renderer.zoom(1 / 1.2);
-      else if (action === 'pan-left') renderer.pan(-3, 3);
-      else if (action === 'pan-right') renderer.pan(3, -3);
-      else if (action === 'pan-up') renderer.pan(-3, -3);
-      else if (action === 'pan-down') renderer.pan(3, 3);
+      else if (action === 'pan-left') renderer.pan(-3, across);
+      else if (action === 'pan-right') renderer.pan(3, -across);
+      else if (action === 'pan-up') renderer.pan(-across, -3);
+      else if (action === 'pan-down') renderer.pan(across, 3);
       else if (action === 'reset') renderer.reset();
       syncViewState();
-      renderStatus.textContent = action === 'reset' ? 'Isometric view reset. The data did not change.' : 'View moved. The data did not change.';
+      renderStatus.textContent = action === 'reset' ? 'Map view reset.' : 'Map view adjusted.';
+    });
+  }
+
+  if (document.fullscreenEnabled) {
+    fullscreenButton.hidden = false;
+    fullscreenButton.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement === root) await document.exitFullscreen();
+        else await root.requestFullscreen();
+      } catch (_) {
+        setHelp.textContent = 'Full screen is unavailable in this browser.';
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenButton.querySelector('span').textContent = document.fullscreenElement === root ? 'Exit full screen' : 'Full screen';
     });
   }
 

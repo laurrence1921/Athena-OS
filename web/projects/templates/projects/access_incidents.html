@@ -7,16 +7,15 @@
     <div>
       <p class="a-eyebrow">Junction Zero</p>
       <h1 class="a-h1">Incident review</h1>
-      <p class="a-lead">Blocked-access candidates from detector runs and possible-conflict warnings from the conflict rule, found in recorded footage. You review the evidence, then record what you decide and do until it is observed clear.</p>
+      <p class="a-lead">Review camera evidence, choose a response, and verify clearance.</p>
     </div>
-    <div class="a-pagehead-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-page' %}">Junction Zero</a></div>
+    <div class="a-pagehead-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-recorded' %}">{% icon "video" 16 %}Recorded junction</a></div>
   </header>
 
   <div class="a-note aci-note" data-testid="incident-review-notice">
     {% icon "info" 20 %}
     <div>
-      <p><strong>Detector results are candidates.</strong> Only your decision confirms or dismisses an incident.</p>
-      <p>An incident closes only when the recording shows the zone clear. Lost visibility or the end of a recording never clears it.</p>
+      <p><strong>Review the evidence before deciding.</strong> Closing an incident requires an observed clear zone.</p>
     </div>
   </div>
 
@@ -57,29 +56,154 @@
         <div class="aci-chips" id="aci-chips"></div>
       </div>
       <div class="a-card-body aci-detail-body" id="aci-detail-body" hidden>
-        <div class="a-note a-note--warn aci-media-note" id="aci-media-missing" data-testid="incident-media-missing" hidden>
-          {% icon "alert" 20 %}
-          <div><p><strong>The footage cannot play.</strong></p><p id="aci-media-message" data-testid="incident-media-message">The recording file is not stored any more. The detector evidence and history below are kept.</p></div>
-        </div>
-        <div class="aci-replay" id="aci-replay">
-          {% include "projects/components/_replay_surface.html" with video_id="aci-video" video_label="Recorded footage for the selected incident" %}
-          <div class="aci-jumps" role="group" aria-label="Go to a source time">
-            <button type="button" class="a-btn a-btn--sm" data-jump="first_seen_pts">First seen</button>
-            <button type="button" class="a-btn a-btn--sm" data-jump="stopped_since_pts">Stopped since</button>
-            <button type="button" class="a-btn a-btn--sm" data-jump="candidate_pts">Rule met</button>
-            <button type="button" class="a-btn a-btn--sm" data-jump="observed_clear_from_pts" id="aci-jump-clear">Observed clear</button>
+        <div class="aci-briefing-grid">
+          <div class="aci-footage-stack">
+            <div class="a-note a-note--warn aci-media-note" id="aci-media-missing" data-testid="incident-media-missing" hidden>
+              {% icon "alert" 20 %}
+              <div><p><strong>The footage cannot play.</strong></p><p id="aci-media-message" data-testid="incident-media-message">The recording file is not stored any more. The detector evidence and history below are kept.</p></div>
+            </div>
+            <div class="aci-replay" id="aci-replay">
+              {% include "projects/components/_replay_surface.html" with video_id="aci-video" video_label="Recorded footage for the selected incident" %}
+              <div class="aci-jumps" role="group" aria-label="Go to a source time">
+                <button type="button" class="a-btn a-btn--sm" data-jump="first_seen_pts">First seen</button>
+                <button type="button" class="a-btn a-btn--sm" data-jump="stopped_since_pts">Stopped since</button>
+                <button type="button" class="a-btn a-btn--sm" data-jump="candidate_pts">Rule met</button>
+                <button type="button" class="a-btn a-btn--sm" data-jump="observed_clear_from_pts" id="aci-jump-clear">Observed clear</button>
+              </div>
+              <p class="a-help" id="aci-overlay-caption" data-testid="incident-overlay-caption">Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.</p>
+            </div>
+
+            <div class="a-note a-note--warn" id="aci-insufficient" data-testid="incident-insufficient" hidden>
+              {% icon "alert" 20 %}
+              <div><p><strong>Evidence is insufficient.</strong> The detector could not fully support the stop or its duration. Review the footage before you decide.</p><ul class="aci-reasons" id="aci-reasons"></ul></div>
+            </div>
+
+            <div class="a-note aci-suggestion" id="aci-suggestion" role="note" data-testid="incident-suggestion" hidden>
+              {% icon "info" 20 %}
+              <div><p><strong id="aci-suggestion-title">Likely permitted</strong></p><p id="aci-suggestion-text"></p></div>
+            </div>
+            <details class="aci-rules" id="aci-rules" data-testid="incident-rules" hidden>
+              <summary>Access rule{% icon "list" 16 %}</summary>
+              <p class="a-help">Settings stored with this detector run.</p>
+              <dl class="aci-dl" id="aci-rule-settings"></dl>
+              {% if athena_access.can_label %}
+              <form id="aci-rule-form" class="aci-rule-form" data-testid="incident-rule-form" hidden>
+                <p class="a-help">Create a recipe version to select for a future run.</p>
+                <div class="aci-rule-inputs">
+                  <div class="a-field">
+                    <label class="a-label" for="aci-rule-stop">Stop duration (s)</label>
+                    <input class="a-input" id="aci-rule-stop" type="number" min="1" max="3600" step="any" required>
+                  </div>
+                  <div class="a-field">
+                    <label class="a-label" for="aci-rule-clear">Clearance hold (s)</label>
+                    <input class="a-input" id="aci-rule-clear" type="number" min="0.5" max="600" step="any" required>
+                  </div>
+                </div>
+                <div class="aci-actions"><button class="a-btn a-btn--sm" id="aci-rule-save" type="submit">Save new version</button></div>
+                <p class="a-help" id="aci-rule-status" role="status"></p>
+              </form>
+              {% endif %}
+            </details>
           </div>
-          <p class="a-help" id="aci-overlay-caption" data-testid="incident-overlay-caption">Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.</p>
-        </div>
+          <div class="aci-decision-stack">
+            <section class="aci-recommend" id="aci-recommend" aria-labelledby="aci-recommend-heading" data-testid="incident-recommendations" hidden>
+              <h3 class="a-h3" id="aci-recommend-heading">Decision support</h3>
+              <p class="a-help" id="aci-recommend-help">Options from the junction playbook for this situation. Nothing happens until you accept, change or reject one.</p>
+              <div class="aci-actions">
+                <button type="button" class="a-btn" id="aci-recommend-get" data-testid="incident-get-recommendations">Get recommendations</button>
+              </div>
+              <p class="a-error" id="aci-recommend-error" role="alert" tabindex="-1" data-testid="incident-recommend-error" hidden></p>
+              <p class="aci-done" id="aci-recommend-done" role="status" aria-live="polite" tabindex="-1" data-testid="incident-recommend-done"></p>
+              <ol class="aci-rec-list" id="aci-rec-list" aria-label="Recommendations, best first" data-testid="incident-recommendation-list"></ol>
+              <div class="aci-progress" id="aci-progress" data-testid="incident-progress" hidden>
+                <h4 class="aci-h4" id="aci-progress-heading">Outcome check</h4>
+                <p class="aci-progress-line" id="aci-progress-line" role="status" aria-live="polite"></p>
+                <p class="a-help" id="aci-progress-next"></p>
+                <div class="aci-actions">
+                  <button type="button" class="a-btn a-btn--sm" id="aci-verify" data-testid="incident-verify">Check the outcome</button>
+                </div>
+              </div>
+            </section>
 
-        <div class="a-note a-note--warn" id="aci-insufficient" data-testid="incident-insufficient" hidden>
-          {% icon "alert" 20 %}
-          <div><p><strong>Evidence is insufficient.</strong> The detector could not fully support the stop or its duration. Review the footage before you decide.</p><ul class="aci-reasons" id="aci-reasons"></ul></div>
-        </div>
+            <section class="aci-response" aria-labelledby="aci-review-heading" data-testid="incident-review-controls">
+              <h3 class="a-h3" id="aci-review-heading">Your response</h3>
+              <p class="a-help" id="aci-review-help"></p>
+              <p class="a-error" id="aci-error" role="alert" tabindex="-1" data-testid="incident-error" hidden></p>
+              <p class="aci-done" id="aci-done" role="status" aria-live="polite" tabindex="-1" data-testid="incident-done"></p>
 
-        <div class="a-note aci-suggestion" id="aci-suggestion" role="note" data-testid="incident-suggestion" hidden>
-          {% icon "info" 20 %}
-          <div><p><strong id="aci-suggestion-title">Likely permitted</strong></p><p id="aci-suggestion-text"></p></div>
+              <div class="aci-review-fields" id="aci-review-fields">
+                <div class="aci-actions" id="aci-actions">
+                  <button type="button" class="a-btn a-btn--primary" id="aci-confirm" data-action="confirm" data-testid="incident-confirm">Confirm incident</button>
+                  <button type="button" class="a-btn a-btn--primary" id="aci-mark-pending" data-action="mark_clearance_pending" aria-describedby="aci-pending-help" data-testid="incident-mark-clearance-pending">Mark clearance pending</button>
+                </div>
+                <p class="a-help" id="aci-pending-help" hidden></p>
+
+                <form class="a-field aci-form" id="aci-form-review" data-testid="incident-form-review" novalidate>
+                  <label class="a-label" for="aci-reason">Reason</label>
+                  <p class="a-help" id="aci-reason-help">Required to dismiss or to keep in review. For example: permitted vehicle, not stopped, detector error, or evidence uncertain.</p>
+                  <textarea class="a-textarea aci-reason" id="aci-reason" maxlength="1000" aria-describedby="aci-reason-help" data-testid="incident-reason"></textarea>
+                  <div class="aci-actions">
+                    <button type="submit" class="a-btn" id="aci-dismiss" data-action="dismiss" data-field="aci-reason" data-testid="incident-dismiss">Dismiss incident</button>
+                    <button type="submit" class="a-btn" id="aci-keep" data-action="keep_in_review" data-field="aci-reason" data-testid="incident-keep-in-review">Keep in review</button>
+                  </div>
+                </form>
+
+                <form class="a-field aci-form" id="aci-form-response" data-testid="incident-form-response" novalidate>
+                  <label class="a-label" for="aci-response-note">What did you do?</label>
+                  <p class="a-help" id="aci-response-help">Required. For example: security called, driver asked to move.</p>
+                  <textarea class="a-textarea aci-reason" id="aci-response-note" maxlength="1000" aria-describedby="aci-response-help" data-testid="incident-response-note"></textarea>
+                  <div class="aci-actions">
+                    <button type="submit" class="a-btn a-btn--primary" id="aci-record-response" data-action="record_response" data-field="aci-response-note" data-testid="incident-record-response">Record response</button>
+                  </div>
+                </form>
+
+                <form class="a-field aci-form" id="aci-form-clearance" data-testid="incident-form-clearance" novalidate>
+                  <label class="a-label" for="aci-source-pts">Recording time when you saw the zone clear (seconds)</label>
+                  <p class="a-help" id="aci-source-help">Filled in with the time the detector observed the zone clear. Check the footage first.</p>
+                  <div class="aci-time-row">
+                    <input class="a-input aci-time-input" id="aci-source-pts" type="number" min="0" step="0.1" inputmode="decimal" aria-describedby="aci-source-help" data-testid="incident-source-pts">
+                    <button type="button" class="a-btn a-btn--sm" id="aci-use-time" data-testid="incident-use-time">Use current playback time</button>
+                  </div>
+                  <div class="aci-actions">
+                    <button type="submit" class="a-btn a-btn--primary" id="aci-clear" data-action="confirm_clearance" data-testid="incident-confirm-clearance">Confirm clearance</button>
+                  </div>
+                </form>
+
+                <form class="a-field aci-form" id="aci-form-resume" data-testid="incident-form-resume" novalidate>
+                  <label class="a-label" for="aci-resume-reason">Why is the zone not clear yet?</label>
+                  <p class="a-help" id="aci-resume-help">Required. For example: vehicle came back, view blocked.</p>
+                  <textarea class="a-textarea aci-reason" id="aci-resume-reason" maxlength="1000" aria-describedby="aci-resume-help" data-testid="incident-resume-reason"></textarea>
+                  <div class="aci-actions">
+                    <button type="submit" class="a-btn" id="aci-resume" data-action="resume_monitoring" data-field="aci-resume-reason" data-testid="incident-resume-monitoring">Resume monitoring</button>
+                  </div>
+                </form>
+
+                <div class="aci-coord" id="aci-coord">
+                  <div class="aci-actions" id="aci-ack-row">
+                    <button type="button" class="a-btn" id="aci-ack" data-action="acknowledge" data-testid="incident-acknowledge">Acknowledge</button>
+                  </div>
+                  <form class="a-field aci-form" id="aci-form-assign" data-testid="incident-form-assign" novalidate>
+                    <label class="a-label" for="aci-assignee">Assigned responder or team</label>
+                    <p class="a-help" id="aci-assignee-help">A name for your own records, for example "Gate security".</p>
+                    <div class="aci-time-row">
+                      <input class="a-input aci-assign-input" id="aci-assignee" type="text" maxlength="120" autocomplete="off" aria-describedby="aci-assignee-help" data-testid="incident-assignee">
+                      <button type="submit" class="a-btn a-btn--sm" id="aci-assign" data-action="assign" data-testid="incident-assign">Assign</button>
+                      <button type="submit" class="a-btn a-btn--sm a-btn--ghost" id="aci-unassign" data-action="unassign" data-testid="incident-unassign">Unassign</button>
+                    </div>
+                  </form>
+                </div>
+
+                <form class="a-field aci-form" id="aci-form-note" data-testid="incident-form-note" novalidate>
+                  <label class="a-label" for="aci-note">Add a note</label>
+                  <p class="a-help" id="aci-note-help">A note does not change the state. It stays in the history.</p>
+                  <textarea class="a-textarea aci-reason" id="aci-note" maxlength="1000" aria-describedby="aci-note-help" data-testid="incident-note"></textarea>
+                  <div class="aci-actions">
+                    <button type="submit" class="a-btn" id="aci-add-note" data-action="note" data-field="aci-note" data-testid="incident-add-note">Add note</button>
+                  </div>
+                </form>
+              </div>
+            </section>
+          </div>
         </div>
 
         <div class="aci-facts">
@@ -99,104 +223,6 @@
           <h3 class="a-h3" id="aci-observations-heading">Repeated stops <span class="aci-count" id="aci-observation-count"></span></h3>
           <p class="a-help" id="aci-observations-help">The zone was not observed clear between these stops, so they are one incident.</p>
           <ol class="aci-obs-list" id="aci-obs-list"></ol>
-        </section>
-
-        <section class="aci-recommend" id="aci-recommend" aria-labelledby="aci-recommend-heading" data-testid="incident-recommendations" hidden>
-          <h3 class="a-h3" id="aci-recommend-heading">Decision support</h3>
-          <p class="a-help" id="aci-recommend-help">Options from the junction playbook for this situation. Nothing happens until you accept, change or reject one.</p>
-          <div class="aci-actions">
-            <button type="button" class="a-btn" id="aci-recommend-get" data-testid="incident-get-recommendations">Get recommendations</button>
-          </div>
-          <p class="a-error" id="aci-recommend-error" role="alert" tabindex="-1" data-testid="incident-recommend-error" hidden></p>
-          <p class="aci-done" id="aci-recommend-done" role="status" aria-live="polite" tabindex="-1" data-testid="incident-recommend-done"></p>
-          <ol class="aci-rec-list" id="aci-rec-list" aria-label="Recommendations, best first" data-testid="incident-recommendation-list"></ol>
-          <div class="aci-progress" id="aci-progress" data-testid="incident-progress" hidden>
-            <h4 class="aci-h4" id="aci-progress-heading">Outcome check</h4>
-            <p class="aci-progress-line" id="aci-progress-line" role="status" aria-live="polite"></p>
-            <p class="a-help" id="aci-progress-next"></p>
-            <div class="aci-actions">
-              <button type="button" class="a-btn a-btn--sm" id="aci-verify" data-testid="incident-verify">Check the outcome</button>
-            </div>
-          </div>
-        </section>
-
-        <section class="aci-response" aria-labelledby="aci-review-heading" data-testid="incident-review-controls">
-          <h3 class="a-h3" id="aci-review-heading">Your response</h3>
-          <p class="a-help" id="aci-review-help"></p>
-          <p class="a-error" id="aci-error" role="alert" tabindex="-1" data-testid="incident-error" hidden></p>
-          <p class="aci-done" id="aci-done" role="status" aria-live="polite" tabindex="-1" data-testid="incident-done"></p>
-
-          <div class="aci-review-fields" id="aci-review-fields">
-            <div class="aci-actions" id="aci-actions">
-              <button type="button" class="a-btn a-btn--primary" id="aci-confirm" data-action="confirm" data-testid="incident-confirm">Confirm incident</button>
-              <button type="button" class="a-btn a-btn--primary" id="aci-mark-pending" data-action="mark_clearance_pending" aria-describedby="aci-pending-help" data-testid="incident-mark-clearance-pending">Mark clearance pending</button>
-            </div>
-            <p class="a-help" id="aci-pending-help" hidden></p>
-
-            <form class="a-field aci-form" id="aci-form-review" data-testid="incident-form-review" novalidate>
-              <label class="a-label" for="aci-reason">Reason</label>
-              <p class="a-help" id="aci-reason-help">Required to dismiss or to keep in review. For example: permitted vehicle, not stopped, detector error, or evidence uncertain.</p>
-              <textarea class="a-textarea aci-reason" id="aci-reason" maxlength="1000" aria-describedby="aci-reason-help" data-testid="incident-reason"></textarea>
-              <div class="aci-actions">
-                <button type="submit" class="a-btn" id="aci-dismiss" data-action="dismiss" data-field="aci-reason" data-testid="incident-dismiss">Dismiss incident</button>
-                <button type="submit" class="a-btn" id="aci-keep" data-action="keep_in_review" data-field="aci-reason" data-testid="incident-keep-in-review">Keep in review</button>
-              </div>
-            </form>
-
-            <form class="a-field aci-form" id="aci-form-response" data-testid="incident-form-response" novalidate>
-              <label class="a-label" for="aci-response-note">What did you do?</label>
-              <p class="a-help" id="aci-response-help">Required. For example: security called, driver asked to move.</p>
-              <textarea class="a-textarea aci-reason" id="aci-response-note" maxlength="1000" aria-describedby="aci-response-help" data-testid="incident-response-note"></textarea>
-              <div class="aci-actions">
-                <button type="submit" class="a-btn a-btn--primary" id="aci-record-response" data-action="record_response" data-field="aci-response-note" data-testid="incident-record-response">Record response</button>
-              </div>
-            </form>
-
-            <form class="a-field aci-form" id="aci-form-clearance" data-testid="incident-form-clearance" novalidate>
-              <label class="a-label" for="aci-source-pts">Recording time when you saw the zone clear (seconds)</label>
-              <p class="a-help" id="aci-source-help">Filled in with the time the detector observed the zone clear. Check the footage first.</p>
-              <div class="aci-time-row">
-                <input class="a-input aci-time-input" id="aci-source-pts" type="number" min="0" step="0.1" inputmode="decimal" aria-describedby="aci-source-help" data-testid="incident-source-pts">
-                <button type="button" class="a-btn a-btn--sm" id="aci-use-time" data-testid="incident-use-time">Use current playback time</button>
-              </div>
-              <div class="aci-actions">
-                <button type="submit" class="a-btn a-btn--primary" id="aci-clear" data-action="confirm_clearance" data-testid="incident-confirm-clearance">Confirm clearance</button>
-              </div>
-            </form>
-
-            <form class="a-field aci-form" id="aci-form-resume" data-testid="incident-form-resume" novalidate>
-              <label class="a-label" for="aci-resume-reason">Why is the zone not clear yet?</label>
-              <p class="a-help" id="aci-resume-help">Required. For example: vehicle came back, view blocked.</p>
-              <textarea class="a-textarea aci-reason" id="aci-resume-reason" maxlength="1000" aria-describedby="aci-resume-help" data-testid="incident-resume-reason"></textarea>
-              <div class="aci-actions">
-                <button type="submit" class="a-btn" id="aci-resume" data-action="resume_monitoring" data-field="aci-resume-reason" data-testid="incident-resume-monitoring">Resume monitoring</button>
-              </div>
-            </form>
-
-            <div class="aci-coord" id="aci-coord">
-              <div class="aci-actions" id="aci-ack-row">
-                <button type="button" class="a-btn" id="aci-ack" data-action="acknowledge" data-testid="incident-acknowledge">Acknowledge</button>
-              </div>
-              <form class="a-field aci-form" id="aci-form-assign" data-testid="incident-form-assign" novalidate>
-                <label class="a-label" for="aci-assignee">Assigned responder or team</label>
-                <p class="a-help" id="aci-assignee-help">A name for your own records, for example "Gate security".</p>
-                <div class="aci-time-row">
-                  <input class="a-input aci-assign-input" id="aci-assignee" type="text" maxlength="120" autocomplete="off" aria-describedby="aci-assignee-help" data-testid="incident-assignee">
-                  <button type="submit" class="a-btn a-btn--sm" id="aci-assign" data-action="assign" data-testid="incident-assign">Assign</button>
-                  <button type="submit" class="a-btn a-btn--sm a-btn--ghost" id="aci-unassign" data-action="unassign" data-testid="incident-unassign">Unassign</button>
-                </div>
-              </form>
-            </div>
-
-            <form class="a-field aci-form" id="aci-form-note" data-testid="incident-form-note" novalidate>
-              <label class="a-label" for="aci-note">Add a note</label>
-              <p class="a-help" id="aci-note-help">A note does not change the state. It stays in the history.</p>
-              <textarea class="a-textarea aci-reason" id="aci-note" maxlength="1000" aria-describedby="aci-note-help" data-testid="incident-note"></textarea>
-              <div class="aci-actions">
-                <button type="submit" class="a-btn" id="aci-add-note" data-action="note" data-field="aci-note" data-testid="incident-add-note">Add note</button>
-              </div>
-            </form>
-          </div>
         </section>
 
         <section class="aci-history-section" aria-labelledby="aci-history-heading">

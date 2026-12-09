@@ -997,4 +997,4 @@ def match_set_snapshot(request: HttpRequest, match_set_id):
 @ensure_csrf_cookie
 def junction_recorded_page(request: HttpRequest):
     """The recorded junction view. Its data arrives from the match-set JSON API."""
-    return render(request, "projects/junction_recorded.html", {"nav": "junction"})
+    return render(request, "projects/junction_recorded.html", {"nav": "junction-recorded"})

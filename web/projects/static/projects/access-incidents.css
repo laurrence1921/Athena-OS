@@ -162,3 +162,24 @@
 .aci-progress-line[data-status="achieved"] { color: var(--c-ok); }
 .aci-progress-line[data-status="not_achieved"] { color: var(--c-bad); }
 .aci-progress-line[data-status="unknown"] { color: var(--c-warn); }
+
+/* Put the evidence beside the operator's actions when the detail card has room. */
+.aci-pagehead { margin-bottom: 14px; }
+.aci-note { margin-bottom: 14px; }
+.aci-briefing-grid, .aci-footage-stack, .aci-decision-stack { display: grid; align-content: start; gap: 14px; min-width: 0; }
+.aci-decision-stack .aci-recommend { padding: 14px; border: 1px solid var(--c-accent-line); border-radius: var(--r-lg); background: var(--c-accent-soft); }
+.aci-rules { padding: 10px 13px; border: 1px solid var(--c-line); border-radius: var(--r-md); background: var(--c-surface-2); }
+.aci-rules[hidden], .aci-rule-form[hidden] { display: none; }
+.aci-rules summary { cursor: pointer; color: var(--c-text); font-size: 14px; font-weight: 650; }
+.aci-rules summary > .ico { float: right; color: var(--c-accent); }
+.aci-rules[open] > .a-help { margin-top: 8px; }
+.aci-rule-form { display: grid; gap: 8px; margin-top: 10px; }
+.aci-rule-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.aci-rule-form [role="status"]:empty { display: none; }
+
+@media (min-width: 1001px) {
+  .aci-grid { grid-template-columns: minmax(200px, 255px) minmax(0, 1fr); gap: 14px; }
+}
+@container (min-width: 655px) {
+  .aci-briefing-grid { grid-template-columns: minmax(0, 1.55fr) minmax(235px, 1fr); }
+}

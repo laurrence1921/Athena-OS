@@ -24,6 +24,8 @@
   const assigneeInput = $("aci-assignee");
   const repeatButton = $("aci-repeat");
   const repeatResult = $("aci-repeat-result");
+  const rulePanel = $("aci-rules");
+  const ruleForm = $("aci-rule-form");
 
   const STATE_WORDS = {
     needs_review: "Needs review",
@@ -689,6 +691,51 @@
     }
   });
 
+  function renderAccessRule(incident, changed) {
+    const config = incident.evidence?.refs?.recipe_configuration;
+    rulePanel.hidden = incident.kind !== "blocked_access" || !config || seconds(config.obstruction_seconds) === null;
+    if (rulePanel.hidden) return;
+    fillDl($("aci-rule-settings"), [
+      ["Stop duration", shortSecs(config.obstruction_seconds)],
+      ["Clearance hold", shortSecs(config.clearance_seconds)],
+      ["Motion window", shortSecs(config.stop_window_seconds)],
+      ["Maximum frame gap", shortSecs(config.max_gap_seconds)],
+    ]);
+    if (changed && ruleForm) {
+      $("aci-rule-stop").value = config.obstruction_seconds;
+      $("aci-rule-clear").value = config.clearance_seconds;
+      $("aci-rule-save").disabled = false;
+      $("aci-rule-status").textContent = "";
+      ruleForm.hidden = false;
+    }
+  }
+
+  ruleForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!current || rulePanel.hidden) return;
+    const incident = current;
+    const save = $("aci-rule-save");
+    const status = $("aci-rule-status");
+    const configuration = {
+      ...incident.evidence.refs.recipe_configuration,
+      obstruction_seconds: $("aci-rule-stop").valueAsNumber,
+      clearance_seconds: $("aci-rule-clear").valueAsNumber,
+    };
+    save.disabled = true;
+    status.textContent = "Saving recipe version…";
+    try {
+      const data = await api(`/api/operations/${encodeURIComponent(incident.operation.id)}/recipe-versions`, {
+        method: "POST",
+        body: JSON.stringify({ recipe_key: "vehicle_access", configuration }),
+      });
+      if (current?.id === incident.id) status.textContent = `Recipe version ${data.recipe_version.version} saved for future runs.`;
+    } catch (error) {
+      if (current?.id === incident.id) status.textContent = error.message;
+    } finally {
+      if (current?.id === incident.id) save.disabled = false;
+    }
+  });
+
   function renderDetail(incident) {
     const changed = !current || current.id !== incident.id;
     current = incident;
@@ -706,6 +753,7 @@
         : "Dashed outline: protected zone. Second outline: the detector's box at the nearest evidence frame.";
     renderSuggestion(incident);
     renderRecommendations(incident);
+    renderAccessRule(incident, changed);
     const recordingParts = [incident.recording.source_name, incident.recording.filename,
       runWords(incident.run) || `run ${incident.execution_id.slice(0, 8)}`, `track ${incident.track_id}`];
     $("aci-recording").textContent = recordingParts.join(" · ");
