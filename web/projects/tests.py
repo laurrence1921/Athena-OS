@@ -449,6 +449,88 @@ class ImageAssetTests(SignedInMixin, TestCase):
         self.assertEqual(listing.status_code, 200)
         self.assertEqual(listing.json()["annotations"], [annotation])
 
+    def test_boxes_flush_with_the_bottom_or_right_edge_are_stored(self) -> None:
+        # x + width == 1 exactly in decimal, but 1 - width is not exact in floating point:
+        # SQLite evaluated the bounds checks in floats and refused the row with a 500.
+        asset = self.create_asset()
+        flush_payloads = [
+            self.annotation_payload(y=0.1, height=0.9),
+            self.annotation_payload(x=0.1, width=0.9),
+            self.annotation_payload(y=0.342695, height=0.657305),
+            self.annotation_payload(x=0.100003, width=0.899997, y=0.123457, height=0.876543),
+            self.annotation_payload(x=0.33333333, width=0.66666667, y=0.0, height=1.0),
+        ]
+        for payload in flush_payloads:
+            with self.subTest(payload=payload):
+                response = self.client.post(
+                    self.annotation_url(asset["id"]),
+                    data=json.dumps(payload),
+                    content_type="application/json",
+                )
+                self.assertEqual(response.status_code, 201, response.content)
+
+        created = self.client.post(
+            self.annotation_url(asset["id"]), data=json.dumps(self.annotation_payload()), content_type="application/json"
+        ).json()["annotation"]
+        moved = self.client.patch(
+            f"{self.annotation_url(asset['id'])}/{created['id']}",
+            data=json.dumps({"y": 0.1, "height": 0.9}),
+            content_type="application/json",
+        )
+        self.assertEqual(moved.status_code, 200, moved.content)
+
+        # Still refused: the smallest step past the edge that the API can store.
+        over = self.client.post(
+            self.annotation_url(asset["id"]),
+            data=json.dumps(self.annotation_payload(y=0.10000001, height=0.9)),
+            content_type="application/json",
+        )
+        self.assertEqual(over.status_code, 400)
+
+    def test_a_database_refusal_is_a_400_not_a_500(self) -> None:
+        from django.db import IntegrityError
+
+        asset = self.create_asset()
+        with patch("projects.views.BoxAnnotation.objects.create", side_effect=IntegrityError("CHECK")):
+            response = self.client.post(
+                self.annotation_url(asset["id"]),
+                data=json.dumps(self.annotation_payload()),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("inside the image", response.json()["error"])
+
+    def test_autolabel_proposals_clamped_to_the_edge_are_stored(self) -> None:
+        from projects.autolabel.base import Proposal, normalized_box
+
+        from .models import Asset, BoxAnnotation
+
+        asset = Asset.objects.get(pk=self.create_asset()["id"])
+        box = normalized_box(Proposal(label="damaged", confidence=0.9, x=0.1, y=0.342695, width=5.0, height=5.0))
+        self.assertEqual(box["x"] + box["width"], 1)
+        BoxAnnotation.objects.bulk_create([BoxAnnotation(asset=asset, label="damaged", **box)])
+        self.assertEqual(BoxAnnotation.objects.filter(asset=asset).count(), 1)
+
+    def test_database_refuses_boxes_past_the_edge_but_keeps_flush_ones(self) -> None:
+        from decimal import Decimal
+
+        from django.db import IntegrityError, transaction
+
+        from .models import Asset, BoxAnnotation
+
+        asset = Asset.objects.get(pk=self.create_asset()["id"])
+        box = {"label": "damaged", "x": Decimal("0.1"), "width": Decimal("0.2")}
+        BoxAnnotation.objects.create(asset=asset, y=Decimal("0.1"), height=Decimal("0.9"), **box)
+        BoxAnnotation.objects.create(asset=asset, **{**box, "x": Decimal("0.1"), "width": Decimal("0.9")},
+                                     y=Decimal("0"), height=Decimal("1"))
+        for bad in ({"y": Decimal("0.10000001"), "height": Decimal("0.9")},
+                    {"y": Decimal("0.5"), "height": Decimal("0.6")}):
+            with self.subTest(bad=bad), self.assertRaises(IntegrityError), transaction.atomic():
+                BoxAnnotation.objects.create(asset=asset, **box, **bad)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            BoxAnnotation.objects.create(asset=asset, **{**box, "x": Decimal("0.80000001")},
+                                         y=Decimal("0"), height=Decimal("0.5"))
+
     def test_update_and_delete_bounding_box(self) -> None:
         asset = self.create_asset()
         created = self.client.post(
