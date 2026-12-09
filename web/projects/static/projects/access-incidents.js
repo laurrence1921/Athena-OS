@@ -1022,7 +1022,7 @@
       li.append(head);
       if (entry.from_state && entry.to_state && entry.from_state !== entry.to_state) {
         li.append(el("p", "aci-history-change",
-          `${STATE_WORDS[entry.from_state] || entry.from_state} → ${STATE_WORDS[entry.to_state] || entry.to_state}`));
+          `${STATE_WORDS[entry.from_state] || entry.from_state} to ${STATE_WORDS[entry.to_state] || entry.to_state}`));
       }
       const meta = el("dl", "aci-history-meta");
       const server = document.createElement("div");
