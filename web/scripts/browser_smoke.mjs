@@ -2,7 +2,7 @@
 /* Browser smoke test for the Athena console: the check that fails when the page is dead.
 
    Why it exists: the Django tests read the JavaScript as text, so one `const` used before its declaration made
-   every button dead while 414 tests stayed green (docs/blog/2026-10-tests-green-console-dead.md). This script
+   every button dead while 414 tests stayed green (earlier report, removed; see git history). This script
    loads the real pages in a real browser and fails on:
 
      - any uncaught script error (`pageerror`)

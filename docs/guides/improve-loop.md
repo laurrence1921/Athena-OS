@@ -89,4 +89,4 @@ accepted boxes ─► snapshot (DatasetVersion) ─► "Teach the computer" ─�
 Pictures turned by the camera are skipped instead of turned upright; a false-alarm-only picture cannot become a "nothing here" example; a model that hangs
 during the comparison pass is not stopped by a timeout; per-label cut-offs and calibration do not exist; the whole loop has not been traced on real
 operators and real imagery; the bulk accept has no server-side guard. The plan and the open owner decisions are in
-[`docs/plans/2026-10-23-improve-loop.md`](../plans/2026-10-23-improve-loop.md).
+an earlier plan (removed; see git history).

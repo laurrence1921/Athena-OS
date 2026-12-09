@@ -70,7 +70,7 @@ D-FINE backend's 81 tests need `transformers` and `scipy` and run in a separate 
 ### Browser smoke test (a real browser, one command)
 
 The Django tests read the JavaScript as text, so a script that throws on load leaves every button dead while the
-suite stays green (see `docs/blog/2026-10-tests-green-console-dead.md`). The smoke test opens the real pages in a
+suite stays green (see an earlier report (removed; see git history)). The smoke test opens the real pages in a
 real browser instead:
 
 ```bash

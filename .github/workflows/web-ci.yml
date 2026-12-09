@@ -66,7 +66,7 @@ jobs:
 
   # Optional: opens the real pages in a real browser and fails on a script error, a CSP violation, an unnamed
   # control, a dialog that leaks focus and similar. The Django tests read the JavaScript as text, so they cannot
-  # see a page that is dead on load (docs/blog/2026-10-tests-green-console-dead.md). It runs on a manual dispatch,
+  # see a page that is dead on load (earlier report, removed; see git history). It runs on a manual dispatch,
   # or on a pull request that changes the console's scripts, styles or templates; a failure fails the check.
   browser-smoke:
     name: Browser smoke test (manual, or pull requests touching web/projects/static or templates)

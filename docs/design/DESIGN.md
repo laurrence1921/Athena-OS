@@ -80,7 +80,7 @@ themes rather than assuming every token combination passes.
 - **Both themes are implemented.** `:root[data-theme="dark"]` overrides the shared semantic tokens; the dark navigation rail
   is retained in both themes.
 - **Names kept, not renamed to the plan's nouns.** The plan proposes Images / Dataset versions / Models. The console's own words
-  (Pictures, snapshot, Teach the computer) were tried with a simulated non-technical user (`docs/dogfood/`) and many tests pin
+  (Pictures, snapshot, Teach the computer) were tried with a simulated non-technical user (an earlier report (removed; see git history)) and many tests pin
   them. The mapping to the plan's areas is in `docs/design/journey-map.md`. Renaming is a copy decision, not a styling one.
 - **The project list and the open project still share one page.** Splitting them into two routes is the larger structural step
   in the plan (Epic C); it is not done here.
@@ -90,4 +90,4 @@ themes rather than assuming every token combination passes.
 
 ## Checked
 
-See `docs/dogfood/2026-10-30-light-theme-redesign.md` for what was measured (Chromium, synthetic data) and what was not.
+See an earlier report (removed; see git history) for what was measured (Chromium, synthetic data) and what was not.

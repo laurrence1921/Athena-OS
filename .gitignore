@@ -29,8 +29,8 @@ build/
 web/staticfiles/
 web/.env
 *.sqlite3
-.venv-web/
-.venv-sumo/
+.venv-*/
+.venv-*
 
 # Local secrets and environment files must never ship
 .env
@@ -49,3 +49,11 @@ memory/
 
 # local frontend build artifacts (no source in frontend/)
 frontend/
+
+# Local data directories, scratch output and dependencies
+.athena-data*/
+athena-data/
+readme-test-data/
+node_modules/
+.smoke/
+*.log

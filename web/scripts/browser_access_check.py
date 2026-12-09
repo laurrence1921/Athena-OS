@@ -1,6 +1,6 @@
 """The access screen in a real browser (Firefox via geckodriver, or Safari via safaridriver) with Selenium.
 
-Prototype check on a disposable console with SYNTHETIC people and projects; see docs/dogfood/2026-10-access-screen-browsers.md.
+Prototype check on a disposable console with SYNTHETIC people and projects; see (earlier report, removed; see git history)
 
   1. seed:   ATHENA_DATA_HOME=/tmp/x DJANGO_DEBUG=1 ACCESS_CHECK_PWFILE=pw.txt ACCESS_CHECK_SEED=seed.json \
              python web/scripts/seed_access_check.py     (run from web/)
