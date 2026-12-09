@@ -31,7 +31,7 @@ uv pip install --python .venv-web/bin/python -r web/requirements.txt numpy
 export DJANGO_DEBUG=1
 export ATHENA_DATA_HOME="$HOME/.junction-zero-data"
 .venv-web/bin/python web/manage.py migrate --noinput
-.venv-web/bin/python web/manage.py createsuperuser
+.venv-web/bin/python web/manage.py load_junction_demo
 .venv-web/bin/python web/manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
@@ -45,33 +45,38 @@ py -3.13 -m venv .venv-web
 $env:DJANGO_DEBUG = "1"
 $env:ATHENA_DATA_HOME = "$env:USERPROFILE\.junction-zero-data"
 .\.venv-web\Scripts\python.exe web\manage.py migrate --noinput
-.\.venv-web\Scripts\python.exe web\manage.py createsuperuser
+.\.venv-web\Scripts\python.exe web\manage.py load_junction_demo
 .\.venv-web\Scripts\python.exe web\manage.py runserver 127.0.0.1:8000 --noreload
 ```
 
-`ATHENA_DATA_HOME` holds the SQLite database, media and cache; use the same value in every terminal that runs a
-management command. `createsuperuser` asks for a username and password for your local login (you can also create
-the first account at <http://127.0.0.1:8000/setup/>). Without `DJANGO_DEBUG=1` the server expects a production
-setup (see `web/DEPLOYMENT.md`).
+`load_junction_demo` needs no PyTorch, FFmpeg or pipeline run. It creates the user `junction-demo` and **prints its
+password once** (choose your own with `--password <value>`), copies the ten simulated clips from `media/clips/`
+into the data folder and loads the five scenarios with everything the dashboard shows: two-camera match sets,
+queue and forecast analyses, incidents, recommendations, decisions and verifications. Running it again is safe;
+`--reset` reloads the demo rows. `ATHENA_DATA_HOME` holds the SQLite database, media and cache; use the same value
+in every terminal that runs a management command and keep it outside the repository. Without `DJANGO_DEBUG=1` the
+server expects a production setup (see `web/DEPLOYMENT.md`). To use your own account instead, run
+`createsuperuser` or open <http://127.0.0.1:8000/setup/>.
 
 ### Open the demo
 
-Sign in at <http://127.0.0.1:8000/login/>, then open:
+Sign in as `junction-demo` at <http://127.0.0.1:8000/login/>, then open:
 
 | URL | What it shows |
 | --- | --- |
 | `/junction` | Junction view with example data |
 | `/junction/pitch` | Pitch walkthrough of the five scenarios with the rules running |
 | `/junction/simulation` | Isometric simulation; pick any scenario with `?scenario=<id>` (for example `growing-queue`) |
-| `/junction/recorded` | Two-camera recorded footage mapped onto one road plan (needs the pipeline below) |
+| `/junction/recorded` | Operator dashboard: pick a scenario, play the two camera feeds mapped onto one road plan, with the timeline of forecasts, incidents, responders and verification |
 | `/junction/incidents` | Incident list, evidence, response and clearance |
+| `/junction/feeds` | Camera feeds: every simulated video in `media/clips/` and `media/simulated-feeds/`, playable in the page |
 
-The pitch, simulation and incident pages work right after `migrate`. `/junction/recorded` is empty until the clips
-have been processed.
+Camera feeds are served read-only from the repository's `media/` folder by the app itself, in development and in
+production; set `ATHENA_FEEDS_ROOT` if that folder is not next to `web/`.
 
-### Optional: process the recorded clips
+### Optional: process the recorded clips yourself
 
-The recorded view is filled by the evaluation pipeline, which trains small detectors, runs the real workers on the
+The demo data above was produced by the evaluation pipeline; you only need to run it to regenerate that data, which trains small detectors, runs the real workers on the
 clips and stores two-camera match sets. It needs PyTorch (see `web/requirements-autolabel.txt`), FFmpeg
 (`brew install ffmpeg`, or `winget install Gyan.FFmpeg`), Node.js (to render training clips with
 `web/scripts/simulated-footage/render.mjs`) and a long run. Use a dedicated data folder, never your everyday one.
@@ -79,7 +84,8 @@ From `web/`, in this order: `junction_phase01_run.py`, `junction_phase05_train.p
 `junction_phase05_detect.py` (once per camera), `junction_phase05_run.py` and `junction_phase06_run.py`, passing
 `--footage ../media/clips` where a script takes `--footage`. Each script's docstring lists its exact arguments, and
 the phase pages in [`docs/junction-zero/`](docs/junction-zero/README.md) describe the results. This pipeline was not
-re-run when this README was written; the commands above it were.
+re-run when this README was written; the commands above it were. To refresh the demo fixture from a processed
+data folder (use a copy), see the docstring of `web/scripts/export_junction_demo.py`.
 
 ## Tests
 

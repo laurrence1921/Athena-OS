@@ -11,6 +11,7 @@
       <a href="{% url 'junction-simulation' %}" data-testid="nav-junction-simulation-link"{% if nav == "junction-simulation" %} aria-current="page"{% endif %}>{% icon "activity" 18 %}Simulation</a>
       <a href="{% url 'junction-recorded' %}" data-testid="nav-junction-recorded-link"{% if nav == "junction-recorded" %} aria-current="page"{% endif %}>{% icon "layers" 18 %}Operator dashboard</a>
       <a href="{% url 'junction-incidents' %}" data-testid="nav-junction-incidents-link"{% if nav == "junction-incidents" %} aria-current="page"{% endif %}>{% icon "alert" 18 %}Incident review</a>
+      <a href="{% url 'junction-feeds' %}" data-testid="nav-junction-feeds-link"{% if nav == "junction-feeds" %} aria-current="page"{% endif %}>{% icon "video" 18 %}Camera feeds</a>
       {% if athena_access.can_administer %}<p class="sb-group">Administration</p>
       <a href="{% url 'access-page' %}" data-testid="nav-access-link"{% if nav == "access" %} aria-current="page"{% endif %}>{% icon "shield" 18 %}Access</a>{% endif %}
     </nav>

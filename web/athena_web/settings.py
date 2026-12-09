@@ -178,6 +178,10 @@ USE_I18N = True
 USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Simulated camera feeds shown on /junction/feeds: the repository's ``media`` folder (``clips/`` and
+# ``simulated-feeds/`` inside it). Set ATHENA_FEEDS_ROOT where the repository's media is not next to ``web/``.
+FEEDS_ROOT = Path(os.environ.get("ATHENA_FEEDS_ROOT", BASE_DIR.parent / "media"))
+
 STATIC_URL = "static/"
 STATIC_ROOT = Path(os.environ.get("ATHENA_STATIC_ROOT", BASE_DIR / "staticfiles"))
 # Uploaded pictures and files go to a private S3-compatible bucket (AWS, MinIO, R2, Wasabi) when one is set,

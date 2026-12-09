@@ -546,6 +546,8 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "junction/pitch": {},
         "junction/simulation": {},
         "junction/incidents": {},
+        "junction/feeds": {},
+        "junction/feeds/media/<path:media_path>": {},
         "api/access-incidents": {},
         "api/access-incidents/<uuid:incident_id>": {},
         "api/access-incidents/<uuid:incident_id>/actions": {"POST": LABEL},
