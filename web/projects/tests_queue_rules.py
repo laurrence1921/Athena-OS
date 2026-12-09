@@ -121,6 +121,67 @@ class QueueStateTests(SimpleTestCase):
         self.assertEqual(states(frame)["x"], "unknown")
         self.assertEqual(codes(frame)["x"], "between_lanes")
 
+    def test_a_stopped_vehicle_keeps_its_lane_near_the_lane_edge(self):
+        # queue-2: it drives up the lane centre, then mapping noise puts its stopped centre near the edge.
+        def scene(t):
+            if t < 3.0:
+                return [("c", "car", estimate(1.6, -40.0 + 4.0 * t, NORTH, speed=4.0), None)]
+            return [("c", "car", estimate(0.45, -28.0, None), None)]
+
+        frame = run(scene, until=12.0)
+        self.assertEqual(frame["vehicles"][0]["lane"], "hospital-in")
+        self.assertEqual(states(frame)["c"], "obstruction")
+        never_moved = run(lambda t: [("c", "car", estimate(0.45, -28.0, None), None)], until=12.0)
+        self.assertEqual(codes(never_moved)["c"], "between_lanes")
+
+    def test_first_estimate_is_shown_at_once_after_no_estimate(self):
+        # queue-2: hysteresis does not delay the first state a vehicle gets once it has an estimate.
+        def scene(t):
+            if t < 2.0:
+                return [("m", "car", {"status": "none", "reason": "not observed"}, None)]
+            return [("m", "car", estimate(-20, -1.6, EAST, speed=5.0), None)]
+
+        rule = rules.QueueRule(lane_module.LaneGeometry(LANES), [ZONE], rules.signal_lookup(None), None)
+        shown = {}
+        for t in rules.steps(0.0, 2.4, 0.2):
+            frame = rule.step([rules.Vehicle(v, l, e, m) for v, l, e, m in scene(t)], t)
+            shown[round(t, 1)] = frame["vehicles"][0]["state"]
+        self.assertEqual(shown[1.8], "unknown")
+        self.assertEqual(shown[2.0], "moving")
+
+    def test_a_forgotten_vehicle_loses_its_kept_lane(self):
+        rule = rules.QueueRule(lane_module.LaneGeometry(LANES), [ZONE], rules.signal_lookup(None), None)
+        rule.step([rules.Vehicle("c", "car", estimate(1.6, -28.0, NORTH, speed=4.0), None)], 0.0)
+        self.assertIn("c", rule.last_lane)
+        rule.step([], 0.2)
+        self.assertNotIn("c", rule.last_lane)
+        self.assertNotIn("c", rule.last_heading)
+
+    def test_a_missing_estimate_is_held_briefly_then_dropped(self):
+        # queue-3: the last estimate carries on (moved at its last velocity) for 1.5 s, then the vehicle is unknown.
+        held = {}
+        none = {"status": "none", "reason": "not observed"}
+        moving = estimate(0.0, -30.0, NORTH, speed=4.0)
+        first = rules.hold_estimates([rules.Vehicle("c", "car", moving, None)], held, 10.0)[0]
+        self.assertEqual(first.position, (0.0, -30.0))
+        brief = rules.hold_estimates([rules.Vehicle("c", "car", none, None)], held, 11.0)[0]
+        self.assertEqual(brief.estimate["held_s"], 1.0)
+        self.assertAlmostEqual(brief.position[1], -30.0 + brief.estimate["velocity"][1] * 1.0)
+        late = rules.hold_estimates([rules.Vehicle("c", "car", none, None)], held, 11.6)[0]
+        self.assertIsNone(late.position)
+
+    def test_a_brief_moving_estimate_does_not_restart_the_stopped_time(self):
+        # queue-3: estimate noise on a vehicle stopped in the protected zone must not hide the blocked access.
+        def scene(t):
+            blip = 4.0 <= t < 4.4 or 8.0 <= t < 8.2
+            return [("v", "van", estimate(0.0, -17.0, NORTH, speed=0.8 if blip else 0.0), None)]
+
+        frame = run(scene, until=12.0)
+        self.assertEqual(states(frame)["v"], "blocked_access")
+        long_move = run(lambda t: [("v", "van", estimate(0.0, -17.0, NORTH, speed=0.8 if 4.0 <= t < 6.0 else 0.0), None)],
+                        until=9.0)
+        self.assertNotEqual(states(long_move)["v"], "blocked_access")
+
     def test_unknown_signal_is_unknown_not_normal_queue(self):
         def scene(t):
             return [("a", "car", estimate(-9.6, -1.6, EAST), None)]

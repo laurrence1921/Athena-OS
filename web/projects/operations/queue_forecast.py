@@ -29,7 +29,7 @@ import math
 
 from .lanes import LaneGeometry
 
-RULE_VERSION = "junction-queue-forecast-1"
+RULE_VERSION = "junction-queue-forecast-2"
 RATE_WINDOW = 30.0
 MIN_OBSERVATION = 10.0
 MIN_EVENTS = 2
@@ -39,7 +39,10 @@ WARN_SECONDS = 30.0
 WARN_HOLD = 2.0
 CLEAR_SECONDS = 45.0
 CLEAR_HOLD = 3.0
-LINEAGE_GAP = 1.0
+# forecast-2: a member that briefly has no motion estimate (or a queue that is missing for a frame) is held for
+# HOLD_SECONDS before it counts as lost, so a gap in the detections does not reset a building queue.
+HOLD_SECONDS = 1.5
+LINEAGE_GAP = HOLD_SECONDS
 
 NOTE = (
     "A queue forecast assumes the arrivals and departures of the last 30 s continue. It is an estimate for review, "
@@ -55,6 +58,7 @@ def parameters() -> dict:
         "min_events": MIN_EVENTS,
         "default_gap_m": DEFAULT_GAP,
         "max_forecast_seconds": MAX_FORECAST,
+        "hold_seconds": HOLD_SECONDS,
         "warn_seconds": WARN_SECONDS,
         "warn_hold_seconds": WARN_HOLD,
         "clear_seconds": CLEAR_SECONDS,
@@ -107,7 +111,7 @@ def forecast_time(distance: float, growth: float, sigma: float, spacing: float) 
 
 class Lineage:
     __slots__ = ("id", "lane", "first_t", "last_t", "members", "events", "head", "lengths", "gaps", "last_queue",
-                 "shortened_t")
+                 "shortened_t", "absent")
 
     def __init__(self, lineage_id, queue, t):
         self.id = lineage_id
@@ -122,6 +126,7 @@ class Lineage:
         self.gaps = []
         self.last_queue = queue
         self.shortened_t = None
+        self.absent = {}  # member -> (time it was first missing, 'departure' or 'lost')
 
 
 def _spacing(queue, lineage) -> float:
@@ -160,19 +165,24 @@ class Forecaster:
                 self.lineages[best.id] = best
             else:
                 previous = best.members
-                joined = [m for m in queue["members"] if m not in previous]
-                left = [m for m in previous if m not in queue["members"]]
-                left_set = set(left)
+                current = set(queue["members"])
+                for member in [m for m in best.absent if m in current]:
+                    del best.absent[member]  # back within the hold: neither lost nor a new arrival
+                joined = [m for m in queue["members"] if m not in previous and m not in best.absent]
+                left_set = {m for m in previous if m not in current}
                 for index, member in enumerate(previous):
-                    if member not in left_set:
+                    if member not in left_set or member in best.absent:
                         continue
                     # Leaving from the front is a departure; a member lost behind a vehicle still there is a lost track.
                     kind = "departure" if all(ahead in left_set for ahead in previous[:index]) else "lost"
-                    best.events.append({"t": t, "kind": kind, "vehicle_id": member})
+                    best.absent[member] = (t, kind)
+                for member, (since, kind) in list(best.absent.items()):
+                    if t - since >= HOLD_SECONDS - 1e-9:
+                        best.events.append({"t": since, "kind": kind, "vehicle_id": member})
+                        del best.absent[member]
+                        best.shortened_t = t
                 for member in joined:
                     best.events.append({"t": t, "kind": "arrival", "vehicle_id": member})
-                if queue["length_vehicles"] < len(previous):
-                    best.shortened_t = t
                 best.members = list(queue["members"])
                 best.head = queue["head"]
             best.last_t = t
@@ -258,7 +268,8 @@ class Forecaster:
                 item = self.warnings.setdefault(key, {"queue_id": forecast["queue_id"], "zone_id": target["target"],
                                                      "zone_name": target["name"], "lane": forecast["lane"],
                                                      "below_since": None, "raised_t": None, "clear_since": None,
-                                                     "first": None, "last": None, "min_seconds": None})
+                                                     "first": None, "last": None, "min_seconds": None,
+                                                     "unseen_since": None})
                 seconds = target.get("seconds")
                 below = target["status"] == "reached" or (seconds is not None and seconds < WARN_SECONDS)
                 above = (target["status"] in ("not_growing", "over_limit")
@@ -287,9 +298,15 @@ class Forecaster:
                     else:
                         item["clear_since"] = None
         for key, item in list(self.warnings.items()):
-            if key not in seen and item["raised_t"] is not None:
+            if key in seen:
+                item["unseen_since"] = None
+                continue
+            item["unseen_since"] = item["unseen_since"] if item["unseen_since"] is not None else t
+            if t - item["unseen_since"] < HOLD_SECONDS - 1e-9:
+                continue
+            if item["raised_t"] is not None:
                 self._close(item, t, "the queue is no longer observed")
-            elif key not in seen:
+            else:
                 del self.warnings[key]
 
     def _close(self, item, t, reason):

@@ -112,13 +112,32 @@ def main() -> int:
             ambulance_frames += any(kind == "ambulance" for kind, _ in boxes)
             chosen += 1
         per_source[item["mp4"].name] = chosen
+    # Frames already in the project (an earlier run) are not uploaded again.
+    from projects.models import Asset
+
+    existing = set(Asset.objects.filter(project_id=project_id).values_list("filename", flat=True))
+
+    def upload_name(entry):
+        item, index = entry[0], entry[1]
+        return f"{item['scenario']}.{item['camera']}.v{item['variant']}.f{index:05d}.jpg"
+
+    already = sum(1 for entry in selected if upload_name(entry) in existing)
+    selected = [entry for entry in selected if upload_name(entry) not in existing]
+
+    def spread(entries, count):
+        if count >= len(entries):
+            return list(entries)
+        step = len(entries) / count
+        return [entries[int(i * step)] for i in range(count)]
+
     if len(selected) > args.max_images:
-        # Keep every frame with an ambulance box first, then spread the rest evenly.
+        # Half the frames with an ambulance and half without, each spread evenly over every render (both
+        # cameras), so the detector also sees many cars and vans that are not ambulances.
         with_ambulance = [entry for entry in selected if any(kind == "ambulance" for kind, _ in entry[2])]
-        rest = [entry for entry in selected if entry not in with_ambulance]
-        room = max(0, args.max_images - len(with_ambulance))
-        step = len(rest) / room if room else 0
-        selected = with_ambulance[: args.max_images] + ([rest[int(i * step)] for i in range(room)] if room and rest else [])
+        rest = [entry for entry in selected if not any(kind == "ambulance" for kind, _ in entry[2])]
+        take_amb = min(len(with_ambulance), max(args.max_images // 2, args.max_images - len(rest)))
+        selected = spread(with_ambulance, take_amb) + spread(rest, args.max_images - take_amb)
+    log(f"Skipped {already} frames already in the project.")
     log(f"Training frames selected: {len(selected)} from {len(items)} renders ({ambulance_frames} with an ambulance before the cap; skipped {skipped}).")
 
     scratch = phase01_args.data_home / "phase05-frames"

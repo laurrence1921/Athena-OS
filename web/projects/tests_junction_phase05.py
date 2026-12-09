@@ -89,7 +89,7 @@ class QueueAnalysisApiTests(Phase05Base):
         response = self.queue(geometry_row["id"])
         self.assertEqual(response.status_code, 201, response.content)
         data = response.json()["analysis"]
-        self.assertEqual(data["rule_version"], "junction-queue-1")
+        self.assertEqual(data["rule_version"], "junction-queue-3")
         self.assertEqual(len(data["events"]), 1, data["events"])
         event = data["events"][0]
         self.assertEqual(event["lane"], "test-east")
@@ -155,7 +155,7 @@ class ForecastAndDecisionApiTests(Phase05Base):
                              {"queue_analysis_id": self.analysis["id"], "configuration_id": configuration["id"]})
         self.assertEqual(response.status_code, 201, response.content)
         data = response.json()["analysis"]
-        self.assertIn("junction-queue-forecast-1", data["rule_version"])
+        self.assertIn("junction-queue-forecast-2", data["rule_version"])
         at = self.client.get(f"/api/junction/forecast-analyses/{data['id']}/at", {"t": 10.0})
         self.assertEqual(at.status_code, 200)
         self.assertTrue(at.json()["note"].startswith("Estimate"))

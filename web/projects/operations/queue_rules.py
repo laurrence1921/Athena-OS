@@ -42,7 +42,10 @@ import math
 from . import conflict_rules
 from .lanes import LaneGeometry
 
-RULE_VERSION = "junction-queue-1"
+RULE_VERSION = "junction-queue-3"
+# queue-3: a vehicle with no motion estimate for a moment keeps its last estimate (moved on at its last velocity) for
+# HOLD_SECONDS, so a gap in the detections does not drop it from its queue or reset its stopped time.
+HOLD_SECONDS = 1.5
 STOPPED_SECONDS = 1.0
 QUEUE_GAP = 8.0
 STOP_LINE = 5.0
@@ -87,6 +90,7 @@ def parameters() -> dict:
         "clear_ahead_m": CLEAR_AHEAD,
         "obstruction_seconds": OBSTRUCTION_SECONDS,
         "hysteresis_seconds": HYSTERESIS_SECONDS,
+        "estimate_hold_seconds": HOLD_SECONDS,
         "evaluation_step_seconds": EVALUATION_STEP,
         "visibility_sample_m": VISIBILITY_SAMPLE,
         "envelopes_m": {label: {"length": size[0], "width": size[1]} for label, size in conflict_rules.ENVELOPES.items()},
@@ -182,6 +186,13 @@ class QueueRule:
         self.stopped_since: dict = {}
         self.shown: dict = {}  # vehicle id -> (state, since)
         self.pending: dict = {}  # vehicle id -> (state, since)
+        # queue-2: a stopped vehicle keeps the direction of its last movement and the lane it last had, while it
+        # is still within that lane's edge tolerance. A car that stops in its lane stays in that lane even when
+        # mapping noise puts its centre near the lane edge.
+        self.moving_since: dict = {}  # vehicle id -> start of its current moving estimate
+        self.last_heading: dict = {}  # vehicle id -> heading of the last movement
+        self.last_lane: dict = {}  # vehicle id -> lane id
+        self.first_estimate: dict = {}  # vehicle id -> time of its first estimate
         self.last_t = None
 
     # --- per-vehicle facts ------------------------------------------------------------------------------------
@@ -191,15 +202,35 @@ class QueueRule:
             estimate = vehicle.estimate
             if vehicle.position is None:
                 self.stopped_since.pop(vehicle.id, None)
+                self.moving_since.pop(vehicle.id, None)
                 continue
             moving = bool(estimate.get("moving"))
             if moving:
-                self.stopped_since.pop(vehicle.id, None)
+                # queue-3: a moving estimate shorter than STOPPED_SECONDS is noise on a stopped vehicle and does not
+                # restart its stopped time (it is still shown as moving while the estimate says so).
+                self.moving_since.setdefault(vehicle.id, t)
+                if t - self.moving_since[vehicle.id] >= STOPPED_SECONDS - 1e-9:
+                    self.stopped_since.pop(vehicle.id, None)
+                vehicle.stopped_for = t - self.stopped_since[vehicle.id] if vehicle.id in self.stopped_since else 0.0
             else:
+                self.moving_since.pop(vehicle.id, None)
                 self.stopped_since.setdefault(vehicle.id, t)
                 vehicle.stopped_for = t - self.stopped_since[vehicle.id]
                 vehicle.stopped = vehicle.stopped_for >= STOPPED_SECONDS - 1e-9
-            info = self.geometry.assign(vehicle.position, estimate.get("heading"))
+            heading = estimate.get("heading")
+            if heading is not None:
+                self.last_heading[vehicle.id] = heading
+            else:
+                heading = self.last_heading.get(vehicle.id)
+            info = self.geometry.assign(vehicle.position, heading)
+            kept = self.last_lane.get(vehicle.id)
+            if (info["lane"] is None and info["code"] == "between_lanes" and kept in self.geometry.lanes
+                    and self.geometry.lanes[kept].contains(vehicle.position)):
+                lane = self.geometry.lanes[kept]
+                info = {"lane": kept, "s": _r(lane.along(vehicle.position)), "lateral": _r(lane.lateral(vehicle.position)),
+                        "kept": True}
+            if info["lane"] is not None:
+                self.last_lane[vehicle.id] = info["lane"]
             vehicle.lane_info = info
             if info["lane"] is not None:
                 vehicle.lane = info["lane"]
@@ -352,9 +383,13 @@ class QueueRule:
             present.add(vehicle.id)
             state, code, reason = result["raw"][vehicle.id]
             shown = self.shown.get(vehicle.id)
-            if shown is None:
+            if shown is None or (shown[0] == UNKNOWN and self.first_estimate.get(vehicle.id) is None and code != "no_estimate"):
+                # A vehicle's first state after it first gets an estimate is shown at once: hysteresis guards
+                # against flicker between states, not against the first observation (queue-2).
                 self.shown[vehicle.id] = (state, t)
                 self.pending.pop(vehicle.id, None)
+                if code != "no_estimate":
+                    self.first_estimate[vehicle.id] = t
             elif shown[0] != state:
                 pending = self.pending.get(vehicle.id)
                 if pending is None or pending[0] != state:
@@ -391,6 +426,10 @@ class QueueRule:
                 self.shown.pop(vehicle_id)
                 self.pending.pop(vehicle_id, None)
                 self.stopped_since.pop(vehicle_id, None)
+                self.first_estimate.pop(vehicle_id, None)
+                self.last_heading.pop(vehicle_id, None)
+                self.moving_since.pop(vehicle_id, None)
+                self.last_lane.pop(vehicle_id, None)
         shown_states = {row["vehicle_id"]: row["state"] for row in rows}
         for queue in result["queues"]:
             queue["head_state_shown"] = shown_states.get(queue["head"], queue["head_state"])
@@ -416,6 +455,23 @@ def vehicles_at(entities, t: float, emergency: dict | None = None) -> list[Vehic
     for entity in present:
         estimate = conflict_rules.vehicle_estimate(entity, t)
         out.append(Vehicle(entity.id, entity.label, estimate, emergency.get(entity.id, {}).get("status")))
+    return out
+
+
+def hold_estimates(vehicles: list[Vehicle], held: dict, t: float) -> list[Vehicle]:
+    """Replace a missing estimate by the vehicle's last good one for up to ``HOLD_SECONDS``. ``held`` is the state."""
+    out = []
+    for vehicle in vehicles:
+        estimate = vehicle.estimate
+        if estimate.get("status") == "ok":
+            held[vehicle.id] = (t, estimate)
+        elif vehicle.id in held and t - held[vehicle.id][0] <= HOLD_SECONDS + 1e-9:
+            seen_t, last = held[vehicle.id]
+            dx, dz = (last.get("velocity") or (0.0, 0.0)) if last.get("moving") else (0.0, 0.0)
+            position = [last["position"][0] + dx * (t - seen_t), last["position"][1] + dz * (t - seen_t)]
+            vehicle = Vehicle(vehicle.id, vehicle.label, {**last, "position": position, "held_s": round(t - seen_t, 2)},
+                              vehicle.emergency)
+        out.append(vehicle)
     return out
 
 
@@ -487,13 +543,15 @@ def analyse(entities, start: float, end: float, geometry: LaneGeometry, zones: l
     frames = []
     counts = {state: 0 for state in STATES}
     codes: dict = {}
+    held: dict = {}
     for t in steps(start, end):
-        frame = rule.step(vehicles_at(entities, t, emergency), t)
+        frame = rule.step(hold_estimates(vehicles_at(entities, t, emergency), held, t), t)
         frames.append(frame)
         for row in frame["vehicles"]:
             counts[row["state"]] += 1
             if row["state"] == UNKNOWN:
-                codes[row["code"]] = codes.get(row["code"], 0) + 1
+                code = row["code"] if row["raw_state"] == UNKNOWN else "changing_state"
+                codes[code] = codes.get(code, 0) + 1
     events = events_from_frames(frames)
     return {
         "frames": frames,

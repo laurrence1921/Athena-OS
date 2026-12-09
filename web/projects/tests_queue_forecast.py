@@ -8,7 +8,7 @@ from pathlib import Path
 
 from django.test import SimpleTestCase
 
-from .operations import access_risk, queue_forecast
+from .operations import access_risk, forecast_analysis, queue_forecast
 from .operations.lanes import LaneGeometry
 
 LANES = json.loads((Path(__file__).resolve().parent / "static/projects/sumo-replays/lanes.json").read_text())
@@ -58,6 +58,39 @@ class QueueForecastTests(SimpleTestCase):
         warnings = forecaster.finish(16.0)
         self.assertEqual(len(warnings), 1)
         self.assertEqual(warnings[0]["zone_id"], "access-zone")
+
+    def test_a_member_missing_for_a_moment_is_not_lost_or_counted_again(self):
+        def script(t):
+            members = ["h", "a1"] + (["a2"] if t >= 4 else [])
+            if 8.0 <= t < 8.6:
+                members = ["h", "a1"]  # a2 has no estimate for 0.6 s
+            return [queue(members, 27.0 - 6.9 * (len(members) - 1))]
+
+        result, forecaster = run_forecaster(script, 12.0)
+        self.assertEqual(result["forecasts"][0]["arrivals"], 2)
+        self.assertFalse([e for e in forecaster.lineages["q1"].events if e["kind"] == "lost"])
+
+    def test_a_member_missing_longer_than_the_hold_is_lost(self):
+        def script(t):
+            members = ["h", "a1"] + (["a2"] if t >= 4 else [])
+            if t >= 8.0:
+                members = ["h", "a1"]
+            return [queue(members, 27.0 - 6.9 * (len(members) - 1))]
+
+        _, forecaster = run_forecaster(script, 12.0)
+        lost = [e for e in forecaster.lineages["q1"].events if e["kind"] == "lost"]
+        self.assertEqual([(e["vehicle_id"], e["t"]) for e in lost], [("a2", 8.0)])
+
+    def test_a_queue_missing_for_one_frame_keeps_its_warning(self):
+        def script(t):
+            members = ["h"] + (["a1"] if t >= 4 else []) + (["a2"] if t >= 12 else [])
+            if 16.0 <= t < 16.2:
+                return []
+            return [queue(members, 27.0 - 6.9 * (len(members) - 1))]
+
+        _, forecaster = run_forecaster(script, 18.0)
+        self.assertEqual(len(forecaster.finish(18.0)), 1)
+        self.assertEqual(forecaster.closed[0]["end_reason"], "the recording ended during the warning")
 
     def test_stable_queue_is_not_growing(self):
         def script(t):
@@ -215,3 +248,45 @@ class EmergencyArrivalTests(SimpleTestCase):
         warnings = tracker.finish(6.0)
         self.assertEqual(len(warnings), 1)
         self.assertEqual(warnings[0]["predicted_arrival_t"], 8.6)
+
+
+class VehicleHoldTests(SimpleTestCase):
+    def test_an_emergency_vehicle_without_an_estimate_for_a_moment_still_gets_its_warning(self):
+        lanes = LaneGeometry(LANES)
+        motion = {"speed_mps": 8.0, "heading": SOUTH, "moving": True, "velocity": [0.0, -8.0],
+                  "sigma_position_m": 0.3, "sigma_velocity_mps": 0.5}
+
+        def row(t, observed):
+            z = 40.0 - 8.0 * t
+            base = {"vehicle_id": "amb", "label": "ambulance", "state": "moving", "emergency": "emergency",
+                    "lane": "hospital-out", "length_m": 6.0}
+            if not observed:
+                return {**base, "lane": None, "position": None, "motion": None}
+            return {**base, "position": [-1.6, z], "motion": motion}
+
+        blocker = {"vehicle_id": "b", "label": "car", "state": "blocked_access", "emergency": None, "lane": "hospital-out",
+                   "length_m": 4.4, "position": [-1.6, -12.0], "motion": {**motion, "speed_mps": 0.0, "moving": False,
+                                                                           "velocity": [0.0, 0.0]}}
+        frames = []
+        for index in range(0, 41):
+            t = round(index * 0.2, 3)
+            # the ambulance is observed for 1 frame in 3 over a 1.0 s stretch
+            observed = not (2.0 <= t <= 3.0 and index % 3)
+            frames.append({"t": t, "queues": [], "vehicles": [row(t, observed), blocker]})
+        result = forecast_analysis.analyse(frames, [], lanes, [ZONE], {})
+        held = [frame for frame in result["timeline"] if frame["arrivals"] and frame["arrivals"][0].get("status") == "ok"]
+        self.assertGreaterEqual(len(held), 30, "the arrival estimate must not drop out during the gaps")
+        self.assertEqual(result["stats"]["emergency_warnings"], 1)
+
+    def test_the_hold_is_bounded(self):
+        lanes = LaneGeometry(LANES)
+        motion = {"speed_mps": 8.0, "heading": SOUTH, "moving": True, "velocity": [0.0, -8.0],
+                  "sigma_position_m": 0.3, "sigma_velocity_mps": 0.5}
+        base = {"vehicle_id": "amb", "label": "ambulance", "state": "moving", "emergency": "emergency", "length_m": 6.0}
+        frames = [{"t": 0.0, "queues": [], "vehicles": [{**base, "lane": "hospital-out", "position": [-1.6, 40.0], "motion": motion}]},
+                  {"t": 1.4, "queues": [], "vehicles": [{**base, "lane": None, "position": None, "motion": None}]},
+                  {"t": 1.6, "queues": [], "vehicles": [{**base, "lane": None, "position": None, "motion": None}]}]
+        result = forecast_analysis.analyse(frames, [], lanes, [ZONE], {})
+        status = [[a["status"] for a in frame["arrivals"]] for frame in result["timeline"]]
+        self.assertEqual(status[1], ["ok"] * len(status[1]) if status[1] else [])
+        self.assertEqual(status[2], [])
