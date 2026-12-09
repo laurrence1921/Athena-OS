@@ -790,7 +790,12 @@ function mount(root) {
         label.textContent = step.label;
         const when = document.createElement('span');
         when.className = 'jr-resp-step-time';
-        when.textContent = step.t === null ? '–' : formatSeconds(step.t);
+        const skipped = step.source === 'not_needed';
+        when.textContent = skipped ? 'not needed' : step.t === null ? '–' : formatSeconds(step.t);
+        if (skipped) {
+          item.classList.add('is-skipped');
+          when.title = 'The access was clear before this step was expected.';
+        }
         item.append(label, when);
         if (step.source === 'estimate' && step.t !== null) {
           const badge = document.createElement('span');
@@ -871,7 +876,9 @@ function mount(root) {
       label.textContent = stage.label;
       const when = document.createElement('span');
       when.className = 'jr-step-time';
-      when.textContent = !stage.available ? 'not needed' : formatSeconds(stage.t);
+      when.textContent = !stage.available ? 'not needed'
+        : stage.verifiedT !== null && stage.verifiedT !== undefined ? `verified ${formatSeconds(stage.verifiedT)}`
+          : stage.id === 'respond' ? `from ${formatSeconds(stage.t)}` : formatSeconds(stage.t);
       if (stage.verified) button.dataset.verified = 'true';
       button.append(number, label, when);
       if (stage.available) {

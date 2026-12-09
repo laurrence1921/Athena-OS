@@ -252,3 +252,7 @@
   .jr-video-frame video { position: absolute; inset: 0; }
   .jr-footage { contain: size; }
 }
+
+/* An estimated responder step the clearance made unnecessary. */
+.jr-resp-step.is-skipped .jr-resp-step-label,
+.jr-resp-step.is-skipped .jr-resp-step-time { color: var(--c-text-3); font-style: italic; }

@@ -638,8 +638,8 @@ class MatchAndSnapshotTests(Phase03Base):
         notified, ack, scene, cleared = entry["responders"][0]["steps"]
         self.assertEqual((ack["t"], ack["source"]), (6.5, "recorded"))
         self.assertEqual((cleared["t"], cleared["source"]), (9.0, "observed"))
-        # The 45 s estimate would be after the clearance: capped, so on scene is never later than cleared.
-        self.assertEqual((scene["t"], scene["source"]), (9.0, "estimate"))
+        # The 45 s estimate would be after the clearance: the access cleared first, so on scene is not needed.
+        self.assertEqual((scene["t"], scene["source"]), (None, "not_needed"))
 
     def test_old_stored_entries_without_responders_fall_back_to_the_current_playbook(self):
         incident = self.make_incident()

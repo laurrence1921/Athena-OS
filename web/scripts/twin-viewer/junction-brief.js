@@ -61,7 +61,7 @@ function normalizeResponders(raw) {
       task: typeof item.task === 'string' ? item.task : '',
       steps: RESPONDER_STEPS.map(step => {
         const found = given.find(entry => entry && entry.state === step.state) || {};
-        const source = ['recorded', 'observed', 'estimate'].includes(found.source) ? found.source : (time(found.t) === null ? null : 'estimate');
+        const source = ['recorded', 'observed', 'estimate', 'not_needed'].includes(found.source) ? found.source : (time(found.t) === null ? null : 'estimate');
         return { state: step.state, label: step.label, t: time(found.t), source };
       }),
     };
@@ -104,7 +104,9 @@ export function calledAt(entries, t) {
 }
 
 /** Where the five-stage stepper stands at ``t``. A stage is reached once its first entry has happened;
-    Observe is reached from the start. ``current`` is the stage of the newest entry up to ``t``. */
+    Observe is reached from the start. ``current`` is the furthest stage reached in the brief's order, so a
+    response that started before an ambulance was assessed still leaves the stepper at Respond & verify.
+    ``verifiedT`` is the first verify entry up to ``t``, shown in place of the respond start once verified. */
 export function stageProgress(entries, t, start = 0) {
   const stages = STAGES.map(stage => {
     const own = entries.filter(entry => stage.entryStages.includes(entry.stage));
@@ -112,15 +114,14 @@ export function stageProgress(entries, t, start = 0) {
     return { id: stage.id, label: stage.label, t: first, available: first !== null, reached: first !== null && first <= t + 1e-9 };
   });
   let current = 0;
-  let latest = -Infinity;
-  stages.forEach((stage, index) => {
-    if (!stage.reached || stage.id === 'observe') return;
-    const own = entries.filter(entry => STAGES[index].entryStages.includes(entry.stage) && entry.t <= t + 1e-9);
-    const newest = Math.max(...own.map(entry => entry.t));
-    if (newest >= latest) { latest = newest; current = index; }
-  });
-  const verified = entries.some(entry => entry.stage === 'verify' && entry.t <= t + 1e-9);
-  return stages.map((stage, index) => ({ ...stage, current: index === current, verified: stage.id === 'respond' && verified }));
+  stages.forEach((stage, index) => { if (stage.reached) current = index; });
+  const verifies = entries.filter(entry => entry.stage === 'verify' && entry.t <= t + 1e-9).map(entry => entry.t);
+  const verifiedT = verifies.length ? Math.min(...verifies) : null;
+  return stages.map((stage, index) => ({
+    ...stage, current: index === current,
+    verified: stage.id === 'respond' && verifiedT !== null,
+    verifiedT: stage.id === 'respond' ? verifiedT : null,
+  }));
 }
 
 const ordinalWords = { van: 'van', car: 'car', truck: 'truck', bus: 'bus' };

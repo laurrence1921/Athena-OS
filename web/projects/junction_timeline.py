@@ -70,15 +70,21 @@ def _responder_definitions(recommendation, playbook: dict) -> list[dict]:
 
 def _responder_steps(role: dict, notified_t: float, acknowledged_t, resolved_t, cleared_source: str) -> list[dict]:
     """The four steps of one responder. Only the notification and a recorded acknowledgement are records; the
-    on-scene time is the playbook's expected time (an estimate) and never later than the clearance."""
-    cap = (lambda value: value if resolved_t is None else min(value, resolved_t))
+    on-scene time is the playbook's expected time (an estimate). An estimated step that would fall after the
+    clearance is not shown with a time: the access was clear before the responder got there ("not_needed")."""
+    def estimate(value):
+        if resolved_t is not None and value >= resolved_t:
+            return None, "not_needed"
+        return value, "estimate"
+
     if acknowledged_t is not None:
         ack_t, ack_source = acknowledged_t, "recorded"
     else:
-        ack_t, ack_source = cap(notified_t + float(role.get("expected_acknowledge_seconds") or 0)), "estimate"
-    scene_t = cap(max(ack_t, notified_t + float(role.get("expected_on_scene_seconds") or 0)))
+        ack_t, ack_source = estimate(notified_t + float(role.get("expected_acknowledge_seconds") or 0))
+    scene_t, scene_source = estimate(max(ack_t if ack_t is not None else notified_t,
+                                         notified_t + float(role.get("expected_on_scene_seconds") or 0)))
     times = (
-        (notified_t, "recorded"), (ack_t, ack_source), (scene_t, "estimate"),
+        (notified_t, "recorded"), (ack_t, ack_source), (scene_t, scene_source),
         (resolved_t, cleared_source if resolved_t is not None else None),
     )
     return [{"state": state, "label": label, "t": _r(t), "source": source}

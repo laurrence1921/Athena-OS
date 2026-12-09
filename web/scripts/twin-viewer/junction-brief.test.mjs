@@ -84,13 +84,16 @@ test('who is called: notified and not cleared; cleared roles are listed apart', 
   assert.deepEqual(calledAt(entries, 60).cleared, ['Security (ground staff)']);
 });
 
-test('stage progress follows the entry times and the newest stage is current', () => {
+test('stage progress follows the brief order: the furthest stage reached is current', () => {
   const entries = fixture();
   const at = time => stageProgress(entries, time, 0).map(item => `${item.id}${item.reached ? '+' : '-'}${item.current ? '*' : ''}`).join(' ');
   assert.equal(at(5), 'observe+* predict- detect- assess- respond-');
   assert.equal(at(13), 'observe+ predict- detect+ assess- respond+*');
-  assert.equal(at(26), 'observe+ predict- detect+ assess+* respond+');
+  // The ambulance is assessed after the response started: the stepper stays at Respond & verify.
+  assert.equal(at(26), 'observe+ predict- detect+ assess+ respond+*');
+  assert.equal(stageProgress(entries, 26)[4].verifiedT, null);
   assert.equal(stageProgress(entries, 60)[4].verified, true);
+  assert.equal(typeof stageProgress(entries, 60)[4].verifiedT, 'number');
   assert.equal(stageProgress(entries, 60)[1].available, false);
   assert.equal(stageProgress(entries, 60)[3].t, 25.4);
 });
@@ -116,4 +119,17 @@ test('the headline reflects the zone state, the blocker and the resolution', () 
   const done = accessStatus({ lanes: lanes('clear'), entries, t: 60 });
   assert.equal(done.level, 'resolved');
   assert.equal(done.phrase, 'RESOLVED — cleared after removal');
+});
+
+test('a responder step the clearance made unnecessary keeps its not_needed source', () => {
+  const [entry] = normalizeTimeline({ entries: [{ id: 'r', t: 1, stage: 'respond', text: 'x', responders: [{
+    role_id: 'security', role: 'Security', steps: [
+      { state: 'notified', label: 'Notified', t: 1, source: 'recorded' },
+      { state: 'acknowledged', label: 'Acknowledged', t: 5, source: 'estimate' },
+      { state: 'on_scene', label: 'On scene', t: null, source: 'not_needed' },
+      { state: 'cleared', label: 'Cleared', t: 9, source: 'observed' },
+    ] }] }] });
+  const steps = entry.responders[0].steps;
+  assert.equal(steps[2].source, 'not_needed');
+  assert.equal(respondersAt(entry, 10)[0].current, 3);
 });
