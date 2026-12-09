@@ -86,7 +86,7 @@ An operator still decides whether a stop is permitted.
 ### Inputs
 
 1. Add an `emergency` vehicle type to the SUMO scenarios (`vClass="emergency"`, ambulance size about 6.0 × 2.3 m).
-2. Render ambulances with the [GPU renderer](../../simulation.md#realistic-footage-on-a-gpu-machine). It already draws a procedural ambulance (kind `ambulance`) with side markings and a flashing light bar. A licensed ambulance model can replace it.
+2. Render ambulances with the [browser renderer](../../simulation.md#simulated-footage). It draws ambulances (kind `ambulance`) with side markings and a flashing light bar.
 3. The light bar flashes twice per second. Its phase is recorded per vehicle in each `.render.json`.
 4. Render training clips from both cameras with ambulances moving, stopped in the access zone, and queued.
 5. Keep held-out variants for evaluation, as in the [two-camera training](../two-camera-training.md).

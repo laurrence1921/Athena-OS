@@ -60,7 +60,6 @@ A recorded-video demonstration does not measure 5G performance.
 
 The parent workspace contains the Athena checkout and a separate data folder.
 Other hackathon files can use separate folders beside the checkout.
-These documents are inside the Athena checkout on a separate Git branch.
 Work remains local until the user requests otherwise.
 
 The local console passed its health checks.

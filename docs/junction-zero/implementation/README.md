@@ -7,7 +7,6 @@ Phases 05–07 are **implemented on simulated footage**: emergency vehicles and 
 The current demonstration uses [scripted paths or SUMO replays](../simulation.md) instead of recorded footage.
 It does not complete the real-camera implementation phases.
 Each phase has its own folder.
-Work stays local on the current documentation branch until the user requests otherwise.
 The isometric default and Athena design apply to every phase.
 
 ## Phases
