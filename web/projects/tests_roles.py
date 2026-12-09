@@ -543,6 +543,7 @@ class EveryRouteDeclaresItsRole(RoleBase):
         "detectors": {},
         "operations": {},
         "junction": {},
+        "junction/pitch": {},
         "junction/simulation": {},
         "junction/incidents": {},
         "api/access-incidents": {},

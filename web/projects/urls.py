@@ -37,6 +37,7 @@ urlpatterns = [
     path("detectors", views.dashboard, name="dashboard"),
     path("operations", vision_pages.operations_page, name="operations-page"),
     path("junction", junction_views.junction_page, name="junction-page"),
+    path("junction/pitch", junction_views.junction_pitch, name="junction-pitch"),
     path("junction/simulation", junction_views.junction_simulation, name="junction-simulation"),
     path("junction/incidents", incident_views.incidents_page, name="junction-incidents"),
     path("junction/recorded", road_views.junction_recorded_page, name="junction-recorded"),

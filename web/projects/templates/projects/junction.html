@@ -9,7 +9,7 @@
       <h1 class="a-h1">Junction Zero</h1>
       <p class="a-lead">{% if sumo_enabled %}Traffic scenarios, alerts, and local review.{% elif simulation_enabled %}Traffic scenarios, alerts, and local review.{% else %}A shared view of hospital access. Explore the junction and inspect the example objects.{% endif %}</p>
     </div>
-    <div class="junction-page-actions"><a class="a-btn a-btn--sm" href="{% if simulation_enabled %}{% url 'junction-page' %}{% else %}{% url 'junction-simulation' %}{% endif %}">{% if simulation_enabled %}Static view{% else %}Run simulation{% endif %}</a><span class="a-chip a-chip--attention" data-testid="junction-example-badge">{% if simulation_enabled %}Simulation only{% else %}Illustrative example{% endif %}</span></div>
+    <div class="junction-page-actions"><a class="a-btn a-btn--sm" href="{% url 'junction-pitch' %}">Pitch walkthrough</a><a class="a-btn a-btn--sm" href="{% if simulation_enabled %}{% url 'junction-page' %}{% else %}{% url 'junction-simulation' %}{% endif %}">{% if simulation_enabled %}Static view{% else %}Run simulation{% endif %}</a><span class="a-chip a-chip--attention" data-testid="junction-example-badge">{% if simulation_enabled %}Simulation only{% else %}Illustrative example{% endif %}</span></div>
   </header>
 
   <div class="a-note a-note--warn junction-source-note" data-testid="junction-source-notice">

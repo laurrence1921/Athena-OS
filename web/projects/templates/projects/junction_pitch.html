@@ -1,0 +1,104 @@
+{% load static athena_ui %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hospital access walkthrough · Junction Zero</title>
+  <link rel="icon" type="image/png" href="{% static 'projects/brand/athena-mark-32.png' %}">
+  <link rel="stylesheet" href="{% static 'projects/tokens.css' %}">
+  <link rel="stylesheet" href="{% static 'projects/junction-pitch.css' %}">
+  <script src="{% static 'projects/junction-pitch.js' %}" defer></script>
+</head>
+<body class="pitch" data-pitch-stage="observe">
+  <header class="pitch-header">
+    <div class="pitch-wrap pitch-header-inner">
+      <a class="pitch-brand" href="{% url 'junction-page' %}">
+        <span class="pitch-brand-mark">{% icon "activity" 20 %}</span>Junction Zero
+      </a>
+      <div class="pitch-header-actions">
+        <span class="pitch-source">Illustrative simulation</span>
+        <button type="button" class="pitch-button pitch-fullscreen" data-pitch-fullscreen hidden>{% icon "scan" 16 %}<span>Full screen</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="pitch-wrap pitch-main">
+    <h1>Keep hospital access clear.</h1>
+    <p class="pitch-lead">Follow one incident from the first sign of congestion to verified clearance.</p>
+
+    <nav class="pitch-timeline" aria-label="Walkthrough stages">
+      <ol>
+        {% for stage in stages %}
+        <li><button type="button" data-pitch-select="{{ stage.id }}"{% if forloop.first %} aria-current="step"{% endif %}>
+          <span class="pitch-step-number" aria-hidden="true">{{ forloop.counter|stringformat:"02d" }}</span>
+          <span>{{ stage.name }}</span>
+        </button></li>
+        {% endfor %}
+      </ol>
+    </nav>
+
+    <div class="pitch-grid">
+      <figure class="pitch-map" aria-labelledby="pitch-map-title">
+        <div class="pitch-map-header">
+          <h2 id="pitch-map-title">Hospital approach</h2>
+          <span class="pitch-access" data-pitch-access>{{ stages.0.access }}</span>
+        </div>
+        <div class="pitch-map-drawing" aria-hidden="true">
+          <div class="pitch-road">
+            <div class="pitch-traffic-lane">
+              <span class="pitch-lane-label">General traffic</span>
+              <div class="pitch-queue">
+                <span class="pitch-vehicle"></span><span class="pitch-vehicle"></span><span class="pitch-vehicle"></span>
+                <span class="pitch-vehicle"></span><span class="pitch-vehicle"></span><span class="pitch-vehicle"></span>
+              </div>
+              <span class="pitch-projection"></span>
+            </div>
+            <div class="pitch-emergency-lane">
+              <span class="pitch-lane-label">Emergency lane</span>
+              <span class="pitch-path"></span>
+              <span class="pitch-vehicle pitch-ambulance"></span>
+              <span class="pitch-vehicle pitch-stalled"></span>
+            </div>
+          </div>
+          <div class="pitch-hospital">
+            <span class="pitch-hospital-mark">{% icon "plus" 30 %}</span>
+            <strong>Hospital</strong>
+            <span>Emergency entrance</span>
+          </div>
+        </div>
+        <figcaption class="pitch-legend">
+          <span><i class="pitch-key pitch-key-traffic" aria-hidden="true"></i>Traffic</span>
+          <span><i class="pitch-key pitch-key-ambulance" aria-hidden="true"></i>Ambulance</span>
+          <span><i class="pitch-key pitch-key-stalled" aria-hidden="true"></i>Stalled van</span>
+          <span><i class="pitch-key pitch-key-lane" aria-hidden="true"></i>Emergency lane</span>
+        </figcaption>
+      </figure>
+
+      <aside class="pitch-detail" aria-label="What happens at this stage">
+        {% for stage in stages %}
+        <div class="pitch-panel" data-pitch-panel="{{ stage.id }}" data-access="{{ stage.access }}"{% if not forloop.first %} hidden{% endif %}>
+          <p class="pitch-stage-name"><span aria-hidden="true">{{ forloop.counter|stringformat:"02d" }} / 05</span> {{ stage.name }}</p>
+          <h2>{{ stage.title }}</h2>
+          <p class="pitch-summary">{{ stage.summary }}</p>
+          <dl>
+            {% for label, value in stage.evidence %}
+            <div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>
+            {% endfor %}
+          </dl>
+        </div>
+        {% endfor %}
+      </aside>
+    </div>
+
+    <div class="pitch-footer">
+      <button type="button" class="pitch-button pitch-play" data-pitch-play><span>Play walkthrough</span></button>
+      <div class="pitch-footer-nav" aria-label="Walkthrough navigation" role="group">
+        <button type="button" class="pitch-button" data-pitch-prev disabled>{% icon "back" 16 %}Back</button>
+        <button type="button" class="pitch-button pitch-primary" data-pitch-next><span>Next</span>{% icon "arrow" 16 %}</button>
+      </div>
+    </div>
+    <span class="pitch-sr" data-pitch-announcement aria-live="polite" aria-atomic="true"></span>
+    <noscript><p>Enable JavaScript to step through the walkthrough.</p></noscript>
+  </main>
+</body>
+</html>
