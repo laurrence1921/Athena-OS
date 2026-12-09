@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{% static 'projects/junction-pitch.css' %}">
   <script src="{% static 'projects/junction-pitch.js' %}" defer></script>
 </head>
-<body class="pitch" data-pitch-stage="observe">
+<body class="pitch" data-pitch-stage="observe" data-pitch-mode="presentation">
   <header class="pitch-header">
     <div class="pitch-wrap pitch-header-inner">
       <a class="pitch-brand" href="{% url 'junction-page' %}">
@@ -18,14 +18,28 @@
       <div class="pitch-header-actions">
         <span class="pitch-source">Simulated traffic</span>
         <button type="button" class="pitch-button pitch-open-rules" data-pitch-open-rules>{% icon "list" 16 %}Rules</button>
+        <button type="button" class="pitch-button pitch-mode-switch" data-pitch-mode-switch>{% icon "layers" 16 %}<span>Operator preview</span></button>
         <button type="button" class="pitch-button pitch-fullscreen" data-pitch-fullscreen hidden>{% icon "scan" 16 %}<span>Full screen</span></button>
       </div>
     </div>
   </header>
 
   <main class="pitch-wrap pitch-main">
-    <h1>Keep hospital access clear.</h1>
-    <p class="pitch-lead">Set the rules, watch the junction, and verify an operator response.</p>
+    <div data-pitch-presentation-head>
+      <h1>Keep hospital access clear.</h1>
+      <p class="pitch-lead">Set the rules, watch the junction, and verify an operator response.</p>
+    </div>
+    <div class="pitch-ops-head" data-pitch-ops-head hidden>
+      <div>
+        <h1>Hospital access operations</h1>
+        <p>Junction Zero · Operator console preview</p>
+      </div>
+      <dl class="pitch-ops-metrics" aria-label="Junction status">
+        <div><dt>Active incidents</dt><dd data-pitch-incident-count>0</dd></div>
+        <div><dt>Tracks in view</dt><dd data-pitch-track-count>0</dd></div>
+        <div><dt>Current response</dt><dd data-pitch-response-state>Idle</dd></div>
+      </dl>
+    </div>
 
     <nav class="pitch-timeline" aria-label="Walkthrough stages">
       <ol>
@@ -113,6 +127,18 @@
       </form>
       <p class="pitch-rule-note"{% if rules_applied %} role="status"{% endif %}>{% if rules_applied %}Rules applied. {% endif %}Changes apply to this demo run.</p>
     </details>
+    <section class="pitch-activity" data-pitch-activity hidden aria-labelledby="pitch-activity-title">
+      <div class="pitch-activity-head">
+        <h2 id="pitch-activity-title">Incident activity</h2>
+        <span>Replay time</span>
+      </div>
+      <table>
+        <thead><tr><th scope="col">Time</th><th scope="col">Event</th><th scope="col">Evidence</th></tr></thead>
+        <tbody data-pitch-log>
+          <tr><td colspan="3">Activity appears as the replay reaches each event.</td></tr>
+        </tbody>
+      </table>
+    </section>
     <span class="pitch-sr" data-pitch-announcement aria-live="polite" aria-atomic="true"></span>
     <noscript><p>Enable JavaScript to play the traffic simulation.</p></noscript>
   </main>

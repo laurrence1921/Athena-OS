@@ -18,6 +18,14 @@
   const projection = find('[data-pitch-projection]');
   const protectedZone = find('.pitch-protected-zone');
   const fullscreen = find('[data-pitch-fullscreen]');
+  const modeSwitch = find('[data-pitch-mode-switch]');
+  const presentationHead = find('[data-pitch-presentation-head]');
+  const operatorHead = find('[data-pitch-ops-head]');
+  const activity = find('[data-pitch-activity]');
+  const incidentCount = find('[data-pitch-incident-count]');
+  const trackCount = find('[data-pitch-track-count]');
+  const responseState = find('[data-pitch-response-state]');
+  const log = find('[data-pitch-log]');
   const lastStage = stages.length - 1;
   const { forecast, incident, arrival, recommendation, clearance } = run;
   const [zoneStart, zoneWidth] = run.protected;
@@ -42,6 +50,7 @@
   let verified = false;
   let previousEvidence = '';
   let currentStatus = '';
+  let previousLog = '';
 
   const setText = (element, value) => {
     if (element.textContent !== value) element.textContent = value;
@@ -133,6 +142,41 @@
     }));
   }
 
+  function renderOperator(trackTotal, ready) {
+    if (root.dataset.pitchMode !== 'operator') return;
+    const incidentOpen = time >= incident.time && !verified;
+    setText(incidentCount, incidentOpen ? '1' : '0');
+    setText(trackCount, String(trackTotal));
+    setText(responseState, verified ? 'Closed' : ready ? 'Ready to verify' : responseRecorded ? 'Monitoring'
+      : incidentOpen ? 'Needs review' : 'Idle');
+
+    const events = [
+      [forecast.time, 'Spillback forecast', `${forecast.target} · ${forecast.estimate.label}`, true],
+      [incident.time, 'Blocked-access alert', `${incident.track} stopped for ${incident.threshold} s in the protected zone`, true],
+      [arrival.time, 'Ambulance approaching', `${arrival.track} · estimated arrival ${seconds(arrival.estimate.seconds)}`, true],
+      [run.response_time, 'Response recorded', recommendation.action, responseRecorded],
+      [clearance.time, 'Clearance hold met', `Lane observed clear for ${clearance.hold} s`, ready],
+      [clearance.time, 'Incident closed', 'Operator confirmed clearance', verified],
+    ].filter(([at, , , occurred]) => occurred && time >= at).reverse();
+
+    const key = JSON.stringify(events);
+    if (key === previousLog) return;
+    previousLog = key;
+    if (!events.length) {
+      const row = document.createElement('tr');
+      const cell = row.insertCell();
+      cell.colSpan = 3;
+      cell.textContent = 'Activity appears as the replay reaches each event.';
+      log.replaceChildren(row);
+      return;
+    }
+    log.replaceChildren(...events.map(([at, event, proof]) => {
+      const row = document.createElement('tr');
+      for (const value of [seconds(at), event, proof]) row.insertCell().textContent = value;
+      return row;
+    }));
+  }
+
   function draw() {
     const index = activeStage();
     const stage = run.stages[index];
@@ -152,6 +196,7 @@
     setText(title, heading);
     setText(summary, body);
     renderEvidence(rows);
+    renderOperator(observed.length, ready);
     for (const [position, button] of stages.entries()) {
       if (position === index) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
@@ -226,6 +271,15 @@
     const rules = find('#pitch-rules');
     rules.open = true;
     rules.querySelector('input').focus();
+  });
+  modeSwitch.addEventListener('click', () => {
+    const isOperator = root.dataset.pitchMode !== 'operator';
+    root.dataset.pitchMode = isOperator ? 'operator' : 'presentation';
+    presentationHead.hidden = isOperator;
+    operatorHead.hidden = !isOperator;
+    activity.hidden = !isOperator;
+    setText(modeSwitch.querySelector('span'), isOperator ? 'Back to pitch' : 'Operator preview');
+    draw();
   });
   operator.addEventListener('click', () => {
     if (!responseRecorded && time === run.response_time) {
