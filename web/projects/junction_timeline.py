@@ -13,12 +13,18 @@ the recording plays. Leaving the camera view never counts as a resolution.
 
 from __future__ import annotations
 
-from django.db.models import Count
+from django.db.models import Count, Q
 
 from .models import AccessIncident, AccessIncidentAction, ForecastAnalysis
+from .operations import recommendations as playbook_rules
 
 STAGES = {"predict": "Predict", "detect": "Detect", "assess": "Assess", "respond": "Respond", "verify": "Verify"}
 INCIDENT_KINDS = (AccessIncident.KIND_BLOCKED_ACCESS, AccessIncident.KIND_LANE_OBSTRUCTION)
+# These kinds show only their Respond entry (who is called), and only once a recommendation was made.
+RESPONSE_ONLY_KINDS = (AccessIncident.KIND_EMERGENCY_ACCESS_CONFLICT, AccessIncident.KIND_QUEUE_SPILLBACK_RISK)
+RESPONDER_STATES = (("notified", "Notified"), ("acknowledged", "Acknowledged"), ("on_scene", "On scene"),
+                    ("cleared", "Cleared"))
+ACKNOWLEDGE_ACTIONS = (AccessIncidentAction.ACKNOWLEDGE, AccessIncidentAction.ASSIGN)
 HANDOVER_SECONDS = 1.0
 
 # How a response ended, by the playbook entry the operator accepted.
@@ -34,11 +40,63 @@ def _r(value, digits=2):
     return None if value is None else round(float(value), digits)
 
 
-def _entry(key, t, stage, text, *, detail="", resolved_t=None, resolution=None, incident_id=None, pts=None):
+def _entry(key, t, stage, text, *, detail="", resolved_t=None, resolution=None, incident_id=None, pts=None,
+           responders=None):
     return {
         "id": key, "t": _r(t), "stage": stage, "stage_label": STAGES[stage], "text": text, "detail": detail,
         "resolved_t": _r(resolved_t), "resolution": resolution, "incident_id": incident_id, "source_pts": _r(pts),
+        "responders": responders or [],
     }
+
+
+def _responder_definitions(recommendation, playbook: dict) -> list[dict]:
+    """Who the stored recommendation calls, with role, channel, task and expected times.
+
+    Rows stored before responders existed have none in their ``entry``: the current playbook entry with the same
+    id supplies them. Catalogue details missing from a stored responder come from the current catalogue.
+    """
+    catalogue = {item["role_id"]: item for item in playbook.get("responders", [])}
+    stored = (recommendation.entry or {}).get("responders")
+    if stored is None:
+        current = next((e for e in playbook["entries"] if e["id"] == recommendation.entry_id), None)
+        return playbook_rules.resolve_responders(current, playbook) if current else []
+    rows = []
+    for item in stored:
+        role = {**catalogue.get(item.get("role_id"), {}), **item}
+        if role.get("role_id") and role.get("task"):
+            rows.append(role)
+    return rows
+
+
+def _responder_steps(role: dict, notified_t: float, acknowledged_t, resolved_t, cleared_source: str) -> list[dict]:
+    """The four steps of one responder. Only the notification and a recorded acknowledgement are records; the
+    on-scene time is the playbook's expected time (an estimate) and never later than the clearance."""
+    cap = (lambda value: value if resolved_t is None else min(value, resolved_t))
+    if acknowledged_t is not None:
+        ack_t, ack_source = acknowledged_t, "recorded"
+    else:
+        ack_t, ack_source = cap(notified_t + float(role.get("expected_acknowledge_seconds") or 0)), "estimate"
+    scene_t = cap(max(ack_t, notified_t + float(role.get("expected_on_scene_seconds") or 0)))
+    times = (
+        (notified_t, "recorded"), (ack_t, ack_source), (scene_t, "estimate"),
+        (resolved_t, cleared_source if resolved_t is not None else None),
+    )
+    return [{"state": state, "label": label, "t": _r(t), "source": source}
+            for (state, label), (t, source) in zip(RESPONDER_STATES, times)]
+
+
+def _responders(top, playbook: dict, notified_t: float, actions, offset: float, resolved_t, resolution) -> list[dict]:
+    if top is None or top.status != "recommended":
+        return []
+    acknowledged_t = next((a.source_pts + offset for a in actions
+                           if a.action in ACKNOWLEDGE_ACTIONS and a.source_pts is not None
+                           and a.source_pts + offset >= notified_t), None)
+    cleared_source = "recorded" if resolution == "dismissed after review" else "observed"
+    return [{
+        "role_id": role["role_id"], "role": role.get("role", role["role_id"]), "channel": role.get("channel", ""),
+        "task": role["task"],
+        "steps": _responder_steps(role, notified_t, acknowledged_t, resolved_t, cleared_source),
+    } for role in _responder_definitions(top, playbook)]
 
 
 def _latest_forecast(user, match_set):
@@ -90,7 +148,7 @@ def _intervention_text(recommendation) -> str:
     return str(entry.get("intervention") or recommendation.entry_id)
 
 
-def _incident_entries(incident, offset: float, end_of_footage: float) -> list[dict]:
+def _incident_entries(incident, offset: float, end_of_footage: float, playbook: dict) -> list[dict]:
     actions = list(incident.actions.order_by("revision", "acted_at"))
     batch = incident.recommendations.order_by("-created_at").first()
     recs = list(incident.recommendations.filter(batch=batch.batch).order_by("rank", "entry_id")) if batch else []
@@ -121,20 +179,26 @@ def _incident_entries(incident, offset: float, end_of_footage: float) -> list[di
     label = (incident.label or "vehicle").strip().capitalize()
     where = "the emergency lane" if incident.kind == AccessIncident.KIND_BLOCKED_ACCESS else "the lane"
     stage_text = f"{label} stopped in {where} \u2014 incident candidate"
-    entries = [_entry(
-        f"incident:{incident.id}", flagged_t, "detect", stage_text,
-        detail=f"Stopped since {incident.stopped_since_pts + offset:.1f} s; flagged after the dwell limit.",
-        resolved_t=resolved_t, resolution=resolution, incident_id=str(incident.id), pts=incident.candidate_pts)]
+    entries = []
+    if incident.kind not in RESPONSE_ONLY_KINDS:
+        entries.append(_entry(
+            f"incident:{incident.id}", flagged_t, "detect", stage_text,
+            detail=f"Stopped since {incident.stopped_since_pts + offset:.1f} s; flagged after the dwell limit.",
+            resolved_t=resolved_t, resolution=resolution, incident_id=str(incident.id), pts=incident.candidate_pts))
     if top is not None:
         context = (top.inputs or {}).get("context") or {}
         when = context.get("evaluated_at_common_t")
         if when is None and context.get("evaluated_at_pts") is not None:
             when = context["evaluated_at_pts"] + offset
+        when = when if when is not None else flagged_t
         entries.append(_entry(
-            f"recommendation:{top.id}", when if when is not None else flagged_t, "respond",
+            f"recommendation:{top.id}", when, "respond",
             f"Recommended: {_intervention_text(top)}",
             detail=str(((top.entry or {}).get("expected_outcome") or {}).get("description") or ""),
-            resolved_t=resolved_t, resolution=resolution, incident_id=str(incident.id)))
+            resolved_t=resolved_t, resolution=resolution, incident_id=str(incident.id),
+            responders=_responders(top, playbook, when, actions, offset, resolved_t, resolution)))
+    if incident.kind in RESPONSE_ONLY_KINDS:
+        return entries
     if failed and failed.get("deadline_t") is not None and resolved_t is None:
         entries.append(_entry(
             f"verification:{incident.id}", failed["deadline_t"], "verify",
@@ -155,8 +219,10 @@ def build_timeline(user, match_set, members, time_range: dict) -> dict:
     end = float(time_range["end"])
     entries = _forecast_entries(_latest_forecast(user, match_set), end)
     incidents = AccessIncident.objects.filter(
-        execution_id__in=list(offsets), operation__created_by=user, kind__in=INCIDENT_KINDS,
+        Q(kind__in=INCIDENT_KINDS) | Q(kind__in=RESPONSE_ONLY_KINDS, recommendations__isnull=False),
+        execution_id__in=list(offsets), operation__created_by=user,
     ).annotate(recommended=Count("recommendations")).order_by("-recommended", "candidate_pts", "id")
+    playbook = playbook_rules.load_playbook()
     windows = []
     for incident in incidents:
         offset = offsets[incident.execution_id]
@@ -165,6 +231,11 @@ def build_timeline(user, match_set, members, time_range: dict) -> dict:
         if any(w[0] == (incident.kind, incident.zone_id) and start <= w[2] and stop >= w[1] for w in windows):
             continue
         windows.append(((incident.kind, incident.zone_id), start, stop))
-        entries.extend(_incident_entries(incident, offset, end))
+        entries.extend(_incident_entries(incident, offset, end, playbook))
     entries.sort(key=lambda item: (item["t"], item["id"]))
-    return {"match_set_id": str(match_set.id), "time_range": time_range, "entries": entries}
+    roles = {}
+    for item in entries:
+        for responder in item["responders"]:
+            roles.setdefault(responder["role_id"], {key: responder[key] for key in ("role_id", "role", "channel")})
+    return {"match_set_id": str(match_set.id), "time_range": time_range, "entries": entries,
+            "responder_roles": list(roles.values())}

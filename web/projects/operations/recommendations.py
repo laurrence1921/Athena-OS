@@ -46,6 +46,18 @@ def default_configuration() -> dict:
     return json.loads(CONFIGURATION_FILE.read_text())
 
 
+def resolve_responders(entry: dict, playbook: dict) -> list[dict]:
+    """The people or systems called for ``entry``, joined with the playbook catalogue (role, channel, expected times)."""
+    catalogue = {item["role_id"]: item for item in playbook.get("responders", [])}
+    rows = []
+    for item in entry.get("responders") or []:
+        role = catalogue.get(item["role_id"])
+        if role is None:
+            continue
+        rows.append({**role, "task": item["task"]})
+    return rows
+
+
 def _capability_ok(requirement: str, available: set) -> bool:
     return any(option in available for option in requirement.split("|"))
 
@@ -100,6 +112,7 @@ def recommend(kind: str, context: dict, playbook: dict, configuration: dict) -> 
             "expected_outcome": outcome,
             "deadline_seconds": outcome.get("within_seconds"),
             "next_step": entry.get("next_step"),
+            "responders": resolve_responders(entry, playbook),
             "matched_conditions": matched,
             "required_capabilities": [_capability_words(item, names) for item in entry["capabilities"]],
         }

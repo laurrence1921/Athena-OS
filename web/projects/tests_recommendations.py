@@ -19,7 +19,7 @@ class PlaybookTests(SimpleTestCase):
         self.playbook = rec.load_playbook()
 
     def test_playbook_is_versioned_data_with_a_digest(self):
-        self.assertEqual(self.playbook["version"], "junction-playbook-1")
+        self.assertEqual(self.playbook["version"], "junction-playbook-2")
         self.assertEqual(len(self.playbook["sha256"]), 64)
         self.assertEqual(rec.default_configuration()["version"], 1)
 
@@ -40,6 +40,22 @@ class PlaybookTests(SimpleTestCase):
                 self.assertEqual(top["rank"], 1)
                 self.assertIn("matches", top["reason"])
                 self.assertIn("description", top["expected_outcome"])
+
+    def test_every_recommendation_names_who_is_called(self):
+        catalogue = {item["role_id"] for item in self.playbook["responders"]}
+        cases = {"ask-driver-to-move": ("blocked_access", {}, ["security"]),
+                 "divert-emergency-and-move-driver": ("blocked_access", {"emergency_approaching": True}, ["ambulance_crew", "security"]),
+                 "tow-and-lane-closed": ("lane_obstruction", {}, ["tow_service", "traffic_officer"]),
+                 "extend-green-hold-upstream": ("queue_spillback_risk", {}, ["signal_control", "traffic_officer"]),
+                 "dismiss-permitted-emergency": ("blocked_access", {"likely_permitted": True}, [])}
+        for entry_id, (kind, context, roles) in cases.items():
+            with self.subTest(entry_id):
+                top = rec.recommend(kind, context, self.playbook, FULL)["recommendations"][0]
+                self.assertEqual([r["role_id"] for r in top["responders"]], roles)
+                for r in top["responders"]:
+                    self.assertIn(r["role_id"], catalogue)
+                    self.assertTrue(r["task"] and r["role"] and r["channel"])
+                    self.assertIn("expected_acknowledge_seconds", r)
 
     def test_emergency_access_conflict_recommends_diversion(self):
         result = rec.recommend("emergency_access_conflict", {"emergency_approaching": True}, self.playbook, FULL)

@@ -10,13 +10,17 @@ import datetime as dt
 import hashlib
 import json
 import math
+import uuid
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
 from .models import (
     AccessIncident,
+    AccessIncidentAction,
     CameraCalibrationVersion,
+    IncidentRecommendation,
+    JunctionConfigurationVersion,
     MappedObservationSet,
     Operation,
     OperationDraft,
@@ -30,6 +34,7 @@ from .models import (
     SourceViewVersion,
 )
 from .operations import access_rules
+from .operations import recommendations as playbook_rules
 from .tests import grant
 from .tests_road_mapping import EAST, LANDMARKS, WEST, reference_points
 
@@ -562,6 +567,103 @@ class MatchAndSnapshotTests(Phase03Base):
         # Nothing resolved it: leaving view is never clearance, so the page shows Ongoing at every time.
         self.assertIsNone(entry["resolved_t"])
         self.assertIsNone(entry["resolution"])
+
+    # --- responder steps (Respond & verify: who is called, and how far each got) ---------------------------------
+
+    def make_incident(self, kind="blocked_access", *, stopped=2.0, candidate=3.0, last=5.0, identity="e"):
+        execution = self.west["execution"]
+        return AccessIncident.objects.create(
+            operation=execution.bundle.operation, execution=execution, recording=execution.recording,
+            identity_sha256=identity * 64, kind=kind, evidence_status="sufficient", zone_id="access-zone",
+            zone_name="Keep access clear", track_id="t2", label="van", first_seen_pts=1.0, stopped_since_pts=stopped,
+            candidate_pts=candidate, last_observed_pts=last, evidence={}, evidence_sha256="c" * 64,
+        )
+
+    def recommend_stored(self, incident, context=None, *, strip_responders=False, at=4.0):
+        configuration, _ = JunctionConfigurationVersion.objects.get_or_create(
+            site=self.site, version=1, defaults=dict(configuration_sha256="d" * 64, created_by=self.user,
+            configuration={"version": 1, "capabilities": ["loudspeaker", "variable_message_sign", "tow_service", "signal_priority"]}))
+        playbook = playbook_rules.load_playbook()
+        result = playbook_rules.recommend(incident.kind, context or {}, playbook, configuration.configuration)
+        top = result["recommendations"][0]
+        entry = {k: v for k, v in top.items() if not (strip_responders and k == "responders")}
+        return IncidentRecommendation.objects.create(
+            incident=incident, batch=uuid.uuid4(), rule_version=result["rule_version"],
+            playbook_version=result["playbook_version"], playbook_sha256=result["playbook_sha256"],
+            configuration=configuration, entry_id=top["entry_id"], status=top["status"], rank=top["rank"],
+            reason=top["reason"], entry=entry,
+            inputs={"context": {"evaluated_at_common_t": at}, "configuration_version": 1})
+
+    def act(self, incident, action, source_pts, revision):
+        return AccessIncidentAction.objects.create(
+            incident=incident, action=action, to_state="confirmed", revision=revision, actor=self.user,
+            source_pts=source_pts)
+
+    def timeline(self):
+        return self.client.get(f"/api/junction/match-sets/{self.match['id']}/timeline").json()
+
+    def respond(self, body):
+        return [e for e in body["entries"] if e["stage"] == "respond"]
+
+    def test_no_recommendation_means_no_responders(self):
+        self.make_incident()
+        body = self.timeline()
+        self.assertEqual(self.respond(body), [])
+        self.assertEqual(body["responder_roles"], [])
+        self.assertEqual([e["responders"] for e in body["entries"]], [[]])
+
+    def test_responder_steps_are_recorded_estimated_and_never_invent_a_clearance(self):
+        incident = self.make_incident()
+        self.recommend_stored(incident)
+        body = self.timeline()
+        (entry,) = self.respond(body)
+        (security,) = entry["responders"]
+        self.assertEqual((security["role_id"], security["channel"]), ("security", "5G push to handheld"))
+        self.assertEqual(security["task"], "Go to the vehicle and ask the driver to move")
+        self.assertEqual([s["state"] for s in security["steps"]], ["notified", "acknowledged", "on_scene", "cleared"])
+        notified, ack, scene, cleared = security["steps"]
+        self.assertEqual((notified["t"], notified["source"]), (4.0, "recorded"))
+        self.assertEqual((ack["t"], ack["source"]), (14.0, "estimate"))      # 10 s expected
+        self.assertEqual((scene["t"], scene["source"]), (49.0, "estimate"))  # 45 s expected
+        self.assertEqual((cleared["t"], cleared["source"]), (None, None))   # not resolved: never invented
+        self.assertEqual(body["responder_roles"], [{"role_id": "security", "role": "Security (ground staff)",
+                                                     "channel": "5G push to handheld"}])
+
+    def test_acknowledge_action_is_the_recorded_acknowledgement_and_clearance_is_observed(self):
+        incident = self.make_incident()
+        self.recommend_stored(incident)
+        self.act(incident, AccessIncidentAction.ACKNOWLEDGE, 6.5, 2)
+        self.act(incident, AccessIncidentAction.CONFIRM_CLEARANCE, 9.0, 3)
+        (entry,) = self.respond(self.timeline())
+        notified, ack, scene, cleared = entry["responders"][0]["steps"]
+        self.assertEqual((ack["t"], ack["source"]), (6.5, "recorded"))
+        self.assertEqual((cleared["t"], cleared["source"]), (9.0, "observed"))
+        # The 45 s estimate would be after the clearance: capped, so on scene is never later than cleared.
+        self.assertEqual((scene["t"], scene["source"]), (9.0, "estimate"))
+
+    def test_old_stored_entries_without_responders_fall_back_to_the_current_playbook(self):
+        incident = self.make_incident()
+        self.recommend_stored(incident, strip_responders=True)
+        (entry,) = self.respond(self.timeline())
+        self.assertEqual([r["role_id"] for r in entry["responders"]], ["security"])
+        self.assertEqual(entry["responders"][0]["steps"][0]["t"], 4.0)
+
+    def test_signal_control_and_ambulance_crew_appear_for_conflict_and_spillback_incidents(self):
+        conflict = self.make_incident("emergency_access_conflict", identity="1")
+        self.recommend_stored(conflict, {"emergency_approaching": True})
+        spill = self.make_incident("queue_spillback_risk", stopped=6.0, candidate=6.5, last=7.0, identity="2")
+        self.recommend_stored(spill, at=6.5)
+        # A possible conflict never reaches the timeline, with or without a recommendation.
+        self.make_incident("possible_conflict", identity="3")
+        body = self.timeline()
+        self.assertEqual([e["stage"] for e in body["entries"]], ["respond", "respond"])
+        roles = [[r["role_id"] for r in e["responders"]] for e in body["entries"]]
+        self.assertEqual(roles, [["ambulance_crew", "security"], ["signal_control", "traffic_officer"]])
+        signal = body["entries"][1]["responders"][0]
+        self.assertEqual(signal["role"], "Traffic signal control centre")
+        self.assertIn("Automatic", signal["channel"])
+        self.assertEqual({r["role_id"] for r in body["responder_roles"]},
+                         {"ambulance_crew", "security", "signal_control", "traffic_officer"})
 
     def test_timeline_is_empty_for_normal_conditions_and_private_to_the_owner(self):
         url = f"/api/junction/match-sets/{self.match['id']}/timeline"

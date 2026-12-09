@@ -1,6 +1,19 @@
 {
-  "version": "junction-playbook-1",
+  "version": "junction-playbook-2",
   "note": "Interventions are actions outside Athena. Athena records them; it does not control signals, signs or vehicles.",
+  "responders": [
+    {"role_id": "security", "role": "Security (ground staff)", "channel": "5G push to handheld",
+     "expected_acknowledge_seconds": 10, "expected_on_scene_seconds": 45},
+    {"role_id": "traffic_officer", "role": "Traffic officer", "channel": "5G push to handheld",
+     "expected_acknowledge_seconds": 15, "expected_on_scene_seconds": 90},
+    {"role_id": "tow_service", "role": "Tow service", "channel": "Dispatch request with a 5G job ticket",
+     "expected_acknowledge_seconds": 60, "expected_on_scene_seconds": 600},
+    {"role_id": "signal_control", "role": "Traffic signal control centre",
+     "channel": "Automatic, 5G link to the signal controller",
+     "expected_acknowledge_seconds": 2, "expected_on_scene_seconds": 5},
+    {"role_id": "ambulance_crew", "role": "Ambulance crew", "channel": "5G in-vehicle alert",
+     "expected_acknowledge_seconds": 5, "expected_on_scene_seconds": 15}
+  ],
   "entries": [
     {
       "id": "dismiss-permitted-emergency",
@@ -13,7 +26,8 @@
       "safety": [],
       "severity": 3,
       "expected_outcome": {"metric": "none", "description": "No action required", "within_seconds": 0},
-      "next_step": null
+      "next_step": null,
+      "responders": []
     },
     {
       "id": "divert-emergency-and-move-driver",
@@ -27,7 +41,11 @@
       "severity": 1,
       "expected_outcome": {"metric": "zone_clear", "hold_seconds": 5, "within_seconds": 60,
                            "description": "Diversion acknowledged; zone clear for 5 s within 60 s"},
-      "next_step": "Send security to the access and keep the diversion in place"
+      "next_step": "Send security to the access and keep the diversion in place",
+      "responders": [
+        {"role_id": "ambulance_crew", "task": "Take the diverted route to another entrance"},
+        {"role_id": "security", "task": "Go to the access, ask the driver to move and keep the diversion in place"}
+      ]
     },
     {
       "id": "ask-driver-to-move",
@@ -41,7 +59,10 @@
       "severity": 2,
       "expected_outcome": {"metric": "zone_clear", "hold_seconds": 5, "within_seconds": 60,
                            "description": "Zone clear for 5 s within 60 s"},
-      "next_step": "Send security to the vehicle"
+      "next_step": "Send security to the vehicle",
+      "responders": [
+        {"role_id": "security", "task": "Go to the vehicle and ask the driver to move"}
+      ]
     },
     {
       "id": "tow-and-lane-closed",
@@ -55,7 +76,11 @@
       "severity": 2,
       "expected_outcome": {"metric": "queue_not_growing", "hold_seconds": 10, "within_seconds": 90,
                            "description": "Upstream queue stops growing within 90 s; lane clear within the tow time"},
-      "next_step": "Call the tow service again and send a traffic officer"
+      "next_step": "Call the tow service again and send a traffic officer",
+      "responders": [
+        {"role_id": "tow_service", "task": "Remove the vehicle from the lane"},
+        {"role_id": "traffic_officer", "task": "Go to the scene and guide traffic around the obstruction"}
+      ]
     },
     {
       "id": "extend-green-hold-upstream",
@@ -69,7 +94,11 @@
       "severity": 2,
       "expected_outcome": {"metric": "queue_rear_stops_before_zone", "within_seconds": 30,
                            "description": "Queue rear stops before the zone within 30 s"},
-      "next_step": "Ask the driver at the queue head to move and divert arriving traffic"
+      "next_step": "Ask the driver at the queue head to move and divert arriving traffic",
+      "responders": [
+        {"role_id": "signal_control", "task": "Extend the downstream green and hold upstream traffic"},
+        {"role_id": "traffic_officer", "task": "Ask the driver at the queue head to move and divert arriving traffic"}
+      ]
     },
     {
       "id": "slow-down-message",
@@ -83,7 +112,10 @@
       "severity": 1,
       "expected_outcome": {"metric": "warning_cleared", "within_seconds": 10,
                            "description": "Warning ends with observed clearance within 10 s"},
-      "next_step": "Review the footage and send a traffic officer if the approach stays unsafe"
+      "next_step": "Review the footage and send a traffic officer if the approach stays unsafe",
+      "responders": [
+        {"role_id": "traffic_officer", "task": "Check the approach and stay there if it remains unsafe"}
+      ]
     }
   ],
   "safety_conditions": {
