@@ -1,4 +1,34 @@
-# Local development with uv
+# Run the Junction Zero prototype with uv
+
+## Replay the two-camera run on another computer
+
+Use this setup for the recorded product walkthrough. The console plays the saved simulated camera recordings and reads the detector results, mapped tracks, analyses, and incident history from SQLite.
+
+You need Git access to the fork, `uv` with Python 3.13, a browser with WebGL for the map, and the separate `junction-zero-data.zip` handoff. The archive contains `projects.sqlite3` and `media/`. Keep that archive private and preserve both paths when you extract it. The checked-in viewer bundles run directly in the browser.
+
+On macOS, Linux, or Windows with WSL, put the ZIP in the directory where you want the prototype and run:
+
+```bash
+git clone --branch main https://github.com/laurrence1921/Athena-OS.git
+unzip junction-zero-data.zip
+cd Athena-OS
+uv venv --python 3.13 .venv-web
+uv pip install --python .venv-web/bin/python -r web/requirements.txt
+
+export ATHENA_DATA_HOME="$PWD/../junction-zero-data"
+export DJANGO_DEBUG=1
+.venv-web/bin/python web/manage.py migrate --noinput
+.venv-web/bin/python web/manage.py changepassword junction-phase01-operator
+.venv-web/bin/python web/manage.py runserver 127.0.0.1:8000 --noreload
+```
+
+Set a local password when `changepassword` prompts. The handoff retains the owner account and clears its password and sessions, so use `junction-phase01-operator` to see its runs. For a different database, sign in with the owner of the imported match sets and operations.
+
+1. Open [Recorded junction](http://127.0.0.1:8000/junction/recorded) and sign in. You can check the server at [Health](http://127.0.0.1:8000/healthz).
+2. Choose **junction-zero-full · west + east (simulated)**. Press **Play** to see both recordings follow the junction clock. Use **3D**, **Overhead**, and **Full screen** for the walkthrough.
+3. Open [Incident review](http://127.0.0.1:8000/junction/incidents) to show the recorded detector overlays, **Access rule**, decision support, and the saved outcome. The `junction-zero-full-failed` run also shows a response where the lane stayed blocked.
+
+For replay, leave the ML workers off. To process new clips, install FFmpeg and ffprobe, install the detector worker dependencies from `web/requirements-autolabel.txt`, and start `.venv-web/bin/python web/manage.py operation_worker` in a second terminal with the same data home and `DJANGO_DEBUG` settings. Queue a vehicle-access execution with the recording and its approved detector and recipe. Follow the [recorded-access evaluation](implementation/phase-01-recorded-blocked-access/README.md#evaluation) for a fresh run and [simulation setup](simulation.md#generate-the-sumo-replays) to regenerate input clips. Node and Playwright are build and rendering tools for those separate workflows.
 
 ## Workspace layout
 

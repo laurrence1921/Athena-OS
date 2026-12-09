@@ -68,6 +68,7 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
 
   let disposed = false;
   let selectedId = null;
+  let orientation = 'isometric';
   let currentIncidents = data.incidents || [];
   let selectionOutline = null;
   let width = 1;
@@ -341,7 +342,11 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
 
   function render() {
     if (disposed) return;
-    camera.position.copy(target).addScaledVector(ISO_DIRECTION, 170);
+    const overhead = orientation === 'overhead';
+    camera.position.copy(target);
+    if (overhead) camera.position.y += 170;
+    else camera.position.addScaledVector(ISO_DIRECTION, 170);
+    camera.up.set(0, overhead ? 0 : 1, overhead ? -1 : 0);
     camera.lookAt(target);
     camera.updateMatrixWorld();
     renderer.render(scene, camera);
@@ -353,7 +358,9 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
     width = Math.max(1, rect.width);
     height = Math.max(1, rect.height);
     const aspect = width / height;
-    baseHeight = Math.max(verticalExtent, horizontalExtent / aspect) * 1.08;
+    baseHeight = (orientation === 'overhead'
+      ? Math.max(sceneDepth, sceneWidth / aspect)
+      : Math.max(verticalExtent, horizontalExtent / aspect)) * 1.08;
     camera.left = -baseHeight * aspect / 2;
     camera.right = baseHeight * aspect / 2;
     camera.top = baseHeight / 2;
@@ -532,11 +539,16 @@ export function createJunctionRenderer({ canvas, data, onSelect = () => {}, onSt
       camera.updateProjectionMatrix();
       render();
     },
+    setOrientation(mode) {
+      if (disposed || !['isometric', 'overhead'].includes(mode) || mode === orientation) return;
+      orientation = mode;
+      resize();
+    },
     getViewState() {
       return {
         projection: 'orthographic',
-        azimuth: 45,
-        elevation: THREE.MathUtils.radToDeg(Math.asin(1 / Math.sqrt(3))),
+        azimuth: orientation === 'overhead' ? 0 : 45,
+        elevation: orientation === 'overhead' ? 90 : THREE.MathUtils.radToDeg(Math.asin(1 / Math.sqrt(3))),
         zoom: camera.zoom,
         target: { x: target.x, y: target.y, z: target.z },
         position: { x: camera.position.x, y: camera.position.y, z: camera.position.z },

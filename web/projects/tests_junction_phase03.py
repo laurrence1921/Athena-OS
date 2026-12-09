@@ -741,6 +741,7 @@ class OwnerIsolationTests(Phase03Base):
         response = client.get("/junction/recorded")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["nav"], "junction-recorded")
+        self.assertContains(response, 'data-testid="nav-junction-recorded-link" aria-current="page"')
 
 
 class TimelineEmergencyHandoverTests(SimpleTestCase):

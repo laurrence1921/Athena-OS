@@ -256,3 +256,8 @@
 /* An estimated responder step the clearance made unnecessary. */
 .jr-resp-step.is-skipped .jr-resp-step-label,
 .jr-resp-step.is-skipped .jr-resp-step-time { color: var(--c-text-3); font-style: italic; }
+
+/* From main: map orientation toggle (3D / Overhead) and full-screen mode, placed on the redesigned map. */
+.jr:fullscreen { overflow: auto; padding: 20px clamp(16px, 3vw, 42px); background: var(--c-bg); }
+.jr-projection-control { position: absolute; top: 10px; left: 10px; z-index: 1; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--c-line); border-radius: var(--r-md); background: color-mix(in srgb, var(--c-surface) 90%, transparent); }
+.jr-projection-control button[aria-pressed="true"] { color: var(--c-accent); border-color: var(--c-accent-line); background: var(--c-accent-soft); }

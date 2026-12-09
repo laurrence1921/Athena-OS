@@ -10,6 +10,7 @@
     </div>
     <div class="jr-head-tools">
       <span class="a-chip a-chip--attention" id="jr-source-chip" data-testid="jr-source-chip">Recorded playback</span>
+      <button type="button" class="a-btn a-btn--sm" id="jr-fullscreen" data-testid="jr-fullscreen" hidden>{% icon "scan" 16 %}<span>Full screen</span></button>
       <div class="jr-chooser-field">
         <label class="a-label" for="jr-set">Scenario</label>
         <select class="a-select" id="jr-set" data-testid="jr-set" disabled><option value="">Loading scenarios…</option></select>
@@ -55,6 +56,10 @@
             {% icon "layers" 36 %}
             <h3 class="a-h3" id="jr-fallback-heading">3D view unavailable</h3>
             <p id="jr-fallback-text">You can still use the position list, the details and the footage.</p>
+          </div>
+          <div class="jr-projection-control" role="group" aria-label="Map orientation">
+            <button class="a-btn a-btn--sm" type="button" data-jr-action="isometric" aria-pressed="true" disabled>3D</button>
+            <button class="a-btn a-btn--sm" type="button" data-jr-action="overhead" aria-pressed="false" disabled>Overhead</button>
           </div>
           <div class="jr-map-tools" role="group" aria-label="View controls">
             <button class="a-iconbtn" type="button" data-jr-action="zoom-in" data-testid="jr-zoom-in" aria-label="Zoom in" disabled><span aria-hidden="true">+</span></button>
