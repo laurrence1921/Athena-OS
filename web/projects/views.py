@@ -7,7 +7,7 @@ from typing import Any
 
 from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.core.files.storage import default_storage
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Case, CharField, Count, Q, Value, When
 from django.http import FileResponse, Http404, HttpRequest, JsonResponse
 from django.shortcuts import get_object_or_404, render
@@ -40,6 +40,7 @@ IMAGE_FORMATS = {
 }
 BOX_COORDINATE_FIELDS = ("x", "y", "width", "height")
 BOX_COORDINATE_QUANTUM = Decimal("0.00000001")
+BOX_REFUSED_MESSAGE = "Boxes must remain entirely inside the image."
 
 
 def _safe_filename(upload_name: str) -> str:
@@ -740,7 +741,12 @@ def _box_annotations(request: HttpRequest, asset: Asset) -> JsonResponse:
         data = _validated_annotation_data(request, asset.project)
     except (TypeError, ValueError) as error:
         return JsonResponse({"error": str(error)}, status=400)
-    annotation = BoxAnnotation.objects.create(asset=asset, created_by=request.user, **data)
+    try:
+        with transaction.atomic():
+            annotation = BoxAnnotation.objects.create(asset=asset, created_by=request.user, **data)
+    except IntegrityError:
+        # The database bounds checks are the last word; never let a refusal surface as a 500.
+        return JsonResponse({"error": BOX_REFUSED_MESSAGE}, status=400)
     if (asset.metadata or {}).get("verified_negative"):
         meta = dict(asset.metadata or {})
         meta.pop("verified_negative", None)
@@ -787,7 +793,11 @@ def box_annotation_detail(request: HttpRequest, project_id, asset_id, annotation
             annotation.reviewed_by = None
             annotation.reviewed_at = None
         update_fields += ["status", "reviewed_by", "reviewed_at"]
-    annotation.save(update_fields=update_fields)
+    try:
+        with transaction.atomic():
+            annotation.save(update_fields=update_fields)
+    except IntegrityError:
+        return JsonResponse({"error": BOX_REFUSED_MESSAGE}, status=400)
     return JsonResponse({"annotation": _annotation_data(annotation)})
 
 

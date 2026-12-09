@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.db import models
@@ -164,6 +165,12 @@ class AutoLabelJob(models.Model):
         return f"{self.project_id}:{self.status}"
 
 
+# Edge-flush boxes (x + width == 1) are valid, but SQLite evaluates the bounds checks in floating point,
+# where 1 - width can land a hair below x. Allow a slack far below the stored precision (8 decimals),
+# so rounding never refuses a flush box while a box one stored step past the edge is still refused.
+BOX_EDGE_LIMIT = Decimal("1.000000001")
+
+
 class BoxAnnotation(models.Model):
     ORIGIN_MANUAL, ORIGIN_MODEL = "manual", "model"
     ORIGIN_CHOICES = [(ORIGIN_MANUAL, "Drawn by a person"), (ORIGIN_MODEL, "Proposed by a model")]
@@ -201,11 +208,11 @@ class BoxAnnotation(models.Model):
                 name="boxannotation_manual_is_accepted",
             ),
             models.CheckConstraint(
-                condition=models.Q(x__gte=0) & models.Q(x__lte=1 - models.F("width")),
+                condition=models.Q(x__gte=0) & models.Q(x__lte=models.Value(BOX_EDGE_LIMIT) - models.F("width")),
                 name="boxannotation_x_bounds",
             ),
             models.CheckConstraint(
-                condition=models.Q(y__gte=0) & models.Q(y__lte=1 - models.F("height")),
+                condition=models.Q(y__gte=0) & models.Q(y__lte=models.Value(BOX_EDGE_LIMIT) - models.F("height")),
                 name="boxannotation_y_bounds",
             ),
             models.CheckConstraint(
