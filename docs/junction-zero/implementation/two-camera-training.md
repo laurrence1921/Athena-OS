@@ -80,12 +80,17 @@ The false alarm comes from camera-east track 2 in `blocked-access`:
 - At that range a few pixels of foot-point error give metres of road error. The track maps 3.2–3.6 m sideways of the van.
 - Phase 03 did not join this 0.8 s fragment to the van's group, and its clock offset was 0.25 s wrong.
 - Phase 04 then treated the fragment as a second van. It is more than 3 m away, so the duplicate exclusion did not apply.
+- Phase 06 found more: in the same frames, camera-east track 1 also covers the van. Track 2's box (about 0.04 × 0.05 of the frame) sits almost entirely inside track 1's box. The detector reported the van twice.
+
+Phase 06 Part D adds conflict rule cv-4: two same-label tracks of one camera with nested boxes are a possible duplicate.
+The rule was written after inspecting this case, so the re-run below is not independent evidence. Synthetic tests cover the rule on its own.
+With cv-4 the false alarm is gone and the approaching-conflict warning stays (see [phase 06](phase-06-predictive-intelligence/README.md#part-d-results)).
 
 ## Known limits
 
 - Simulated footage only. One false alarm and one found conflict are too few to report rates.
 - The detector improved, but phase 03 matching and phase 04 warnings did not. Better detections alone do not fix them.
-- Mapping uncertainty does not grow with distance or small box size. Far, small detections are treated as precisely as near ones. This caused the new false alarm. Fix this in road mapping, not by tuning the conflict rule on the evaluation clips.
+- Mapping uncertainty does not grow with distance or small box size. Far, small detections are treated as precisely as near ones. This made the duplicate box land 3–4 m away. Fix this in road mapping, not by tuning the conflict rule on the evaluation clips.
 - The track-alignment residual understates the clock error.
 - Camera-west still uses model version 1. Re-running camera-west with version 2 would change the phase 01 results.
 

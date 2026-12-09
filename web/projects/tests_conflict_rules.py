@@ -13,7 +13,7 @@ STEP = 0.1
 COV = [[0.09, 0.0], [0.0, 0.09]]  # 0.3 m per axis
 
 
-def rows_for(track_id, label, path, *, start=0.0, end=8.0, skip=None, cov=COV):
+def rows_for(track_id, label, path, *, start=0.0, end=8.0, skip=None, cov=COV, box=None):
     rows = []
     for index in range(int(round((end - start) / STEP)) + 1):
         t = round(start + index * STEP, 6)
@@ -31,7 +31,8 @@ def rows_for(track_id, label, path, *, start=0.0, end=8.0, skip=None, cov=COV):
                 "label": label,
                 "road": [round(position[0], 4), round(position[1], 4)],
                 "cov": cov,
-                "box": {"x": 0.1, "y": 0.1, "width": 0.1, "height": 0.1},
+                # A box that follows the road position (1 cm of image per metre), unless a test gives one.
+                "box": box(t) if box else {"x": 0.5 + position[0] / 100.0, "y": 0.5 + position[1] / 100.0, "width": 0.04, "height": 0.03},
             }
         )
     return rows
@@ -245,3 +246,80 @@ class EnvelopeTests(SimpleTestCase):
         self.assertEqual(rules.gap(car, rules.shape((1.0, 0.5), 0.3, "van")), 0.0)
         disc = rules.shape((10.0, 0.0), None, "car")
         self.assertAlmostEqual(rules.gap(car, disc), 10.0 - 2.2 - 2.2, places=6)
+
+
+class ReliabilityTests(SimpleTestCase):
+    """cv-3: far unmatched tracks and fragmented tracks; cv-4: nested duplicate boxes (phase 06 Part D)."""
+
+    REGION = [[-13.0, -16.0], [13.0, -16.0], [13.0, 4.0], [-13.0, 4.0]]
+
+    def test_an_unmatched_track_beyond_the_calibrated_range_has_no_estimate(self):
+        cam = camera([(1, "car", eastbound(x0=-40.0), {"end": 3.0})])
+        cam["valid_region_road"] = self.REGION
+        (entity,) = rules.build_entities([cam], [], [])
+        far = rules.vehicle_estimate(entity, 1.5)
+        self.assertEqual(far["code"], "beyond_calibrated_range")
+        cam_in = camera([(1, "car", eastbound(x0=-10.0), {"end": 3.0})])
+        cam_in["valid_region_road"] = self.REGION
+        (inside,) = rules.build_entities([cam_in], [], [])
+        self.assertEqual(rules.vehicle_estimate(inside, 1.5)["status"], "ok")
+
+    def test_a_matched_track_is_kept_beyond_the_range(self):
+        cam = camera([(1, "car", eastbound(x0=-40.0), {"end": 3.0})])
+        cam["valid_region_road"] = self.REGION
+        groups = [{"group_id": "g1", "label": "car", "members": [{"execution_id": "e-west", "track_id": 1}]}]
+        (entity,) = rules.build_entities([cam], groups, [])
+        self.assertEqual(rules.vehicle_estimate(entity, 1.5)["status"], "ok")
+
+    def test_fragments_of_one_vehicle_are_chained_in_road_coordinates(self):
+        path = eastbound()
+        cam = camera([(1, "car", path, {"end": 2.0}), (2, "car", path, {"start": 2.5, "end": 5.0})])
+        entities = rules.build_entities([cam], [], [])
+        self.assertEqual(len(entities), 1)
+        self.assertEqual([source["track_id"] for source in entities[0].sources], [1, 2])
+        self.assertEqual(rules.vehicle_estimate(entities[0], 2.9)["status"], "ok")
+
+    def test_a_track_elsewhere_or_much_later_is_not_chained(self):
+        path = eastbound()
+        elsewhere = camera([(1, "car", path, {"end": 2.0}), (2, "car", eastbound(x0=0.0, z=1.6), {"start": 2.5, "end": 5.0})])
+        self.assertEqual(len(rules.build_entities([elsewhere], [], [])), 2)
+        later = camera([(1, "car", path, {"end": 2.0}), (2, "car", path, {"start": 4.0, "end": 6.0})])
+        self.assertEqual(len(rules.build_entities([later], [], [])), 2)
+        other_label = camera([(1, "car", path, {"end": 2.0}), (2, "van", path, {"start": 2.5, "end": 5.0})])
+        self.assertEqual(len(rules.build_entities([other_label], [], [])), 2)
+
+    def test_two_matched_tracks_are_never_chained_together(self):
+        path = eastbound()
+        cam = camera([(1, "car", path, {"end": 2.0}), (2, "car", path, {"start": 2.5, "end": 5.0})])
+        groups = [{"group_id": "g1", "label": "car", "members": [{"execution_id": "e-west", "track_id": 1}]},
+                  {"group_id": "g2", "label": "car", "members": [{"execution_id": "e-west", "track_id": 2}]}]
+        self.assertEqual(len(rules.build_entities([cam], groups, [])), 2)
+
+    def test_a_box_nested_inside_another_in_one_camera_is_a_possible_duplicate(self):
+        # cv-4: the detector reports one van twice, a small box inside the large one, mapped 5 m apart.
+        big = {"x": 0.60, "y": 0.40, "width": 0.07, "height": 0.08}
+        small = {"x": 0.61, "y": 0.41, "width": 0.04, "height": 0.05}
+        cam = camera([(1, "van", northbound(speed=5.0, x=1.6), {"end": 3.0, "box": lambda t: big}),
+                      (2, "van", northbound(speed=5.0, x=-2.4, z0=-27.0), {"end": 3.0, "box": lambda t: small})])
+        entities = rules.build_entities([cam], [], [])
+        self.assertEqual(len(entities), 2)
+        result = rules.evaluate(entities, 2.0)
+        (pair,) = result["pairs"]
+        self.assertEqual(pair["status"], "excluded")
+        self.assertEqual(pair["code"], "possible_duplicate")
+        self.assertIn("inside", pair["reason"])
+
+    def test_boxes_of_different_labels_or_apart_are_not_duplicates(self):
+        big = {"x": 0.60, "y": 0.40, "width": 0.07, "height": 0.08}
+        small = {"x": 0.61, "y": 0.41, "width": 0.04, "height": 0.05}
+        cam = camera([(1, "van", northbound(speed=5.0, x=1.6), {"end": 3.0, "box": lambda t: big}),
+                      (2, "car", northbound(speed=5.0, x=-2.4, z0=-27.0), {"end": 3.0, "box": lambda t: small})])
+        (pair,) = rules.evaluate(rules.build_entities([cam], [], []), 2.0)["pairs"]
+        self.assertNotEqual(pair["code"], "possible_duplicate")
+        apart = camera([(1, "van", northbound(speed=5.0, x=1.6), {"end": 3.0, "box": lambda t: big}),
+                        (2, "van", northbound(speed=5.0, x=-2.4, z0=-27.0), {"end": 3.0, "box": lambda t: {**small, "x": 0.2}})])
+        (pair,) = rules.evaluate(rules.build_entities([apart], [], []), 2.0)["pairs"]
+        self.assertNotEqual(pair["code"], "possible_duplicate")
+
+    def test_the_rule_version_is_cv_4(self):
+        self.assertEqual(rules.parameters()["rule_version"], "junction-conflict-cv-4")

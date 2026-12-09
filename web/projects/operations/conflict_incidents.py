@@ -49,6 +49,7 @@ def camera_inputs(members) -> list[dict]:
                 "rms_check_m": (member.calibration.check_result or {}).get("rms_check_m"),
                 "calibration_status": member.calibration.status,
                 "calibration_id": str(member.calibration_id),
+                "valid_region_road": member.calibration.valid_region_road,
                 "observations": member.observations,
             }
         )

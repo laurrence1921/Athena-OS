@@ -31,7 +31,7 @@ import math
 
 from . import trajectories
 
-RULE_VERSION = "junction-conflict-cv-2"
+RULE_VERSION = "junction-conflict-cv-4"
 HORIZON_SECONDS = 3.0
 HORIZON_STEP = 0.1
 GAP_THRESHOLD = 0.5
@@ -49,11 +49,25 @@ PARALLEL_DEGREES = 20.0
 LANE_SEPARATION = 2.5
 MAX_CALIBRATION_RMS = 1.0
 TRAIL_SECONDS = 3.0
+# cv-3: a track that phase 03 did not match is only trusted inside its camera's calibrated road region (plus this
+# margin); farther out a homography extrapolates and a few pixels are metres.
+FAR_MARGIN_M = 2.0
+# cv-3: fragments of one vehicle in one camera are chained, as the phase 01 rule chains identity gaps, but in road
+# coordinates: a later track that starts where the earlier one was heading, soon after it ended.
+CHAIN_MAX_GAP_SECONDS = 1.5
+CHAIN_MAX_DISTANCE_M = 2.5
+# cv-4: two tracks of one camera with the same label whose boxes are nested (the smaller box mostly inside the
+# larger one) in most frames of the last second are the detector reporting one vehicle twice.
+NESTED_CONTAINMENT = 0.8
+NESTED_MIN_FRAMES = 3
+NESTED_FRACTION = 0.6
+NESTED_WINDOW_SECONDS = 1.0
 
 # Length and width in metres. Assumed from the simulated SUMO vehicle types; not measured from the footage.
 ENVELOPES = {
     "car": (4.4, 2.0),
     "van": (5.0, 2.3),
+    "ambulance": (6.0, 2.3),
     "truck": (9.0, 2.5),
     "bus": (12.0, 2.55),
     "motorcycle": (2.2, 0.9),
@@ -87,6 +101,13 @@ def parameters() -> dict:
         "parallel_degrees": PARALLEL_DEGREES,
         "lane_separation_m": LANE_SEPARATION,
         "max_calibration_rms_m": MAX_CALIBRATION_RMS,
+        "far_margin_m": FAR_MARGIN_M,
+        "chain_max_gap_seconds": CHAIN_MAX_GAP_SECONDS,
+        "chain_max_distance_m": CHAIN_MAX_DISTANCE_M,
+        "nested_containment": NESTED_CONTAINMENT,
+        "nested_min_frames": NESTED_MIN_FRAMES,
+        "nested_fraction": NESTED_FRACTION,
+        "nested_window_seconds": NESTED_WINDOW_SECONDS,
         "envelopes_m": {label: {"length": size[0], "width": size[1]} for label, size in ENVELOPES.items()},
         "default_envelope_m": {"length": DEFAULT_ENVELOPE[0], "width": DEFAULT_ENVELOPE[1]},
         "envelopes_are": "assumed from the simulated vehicle types, not measured",
@@ -205,19 +226,137 @@ class Entity:
         self.end = max(track.times[-1] for _, track in tracks if track.times) if any(t.times for _, t in tracks) else None
 
 
+def chain_fragments(tracks: dict, claimed: set) -> dict:
+    """Chains of one camera's track fragments: {track_id: tuple of chained track ids in time order}.
+
+    A later track joins an earlier one when it starts at most ``CHAIN_MAX_GAP_SECONDS`` after the earlier one's
+    last observation, has the same label, and starts within ``CHAIN_MAX_DISTANCE_M`` (plus 1 m per second of gap)
+    of where the earlier one was heading at constant velocity. Two tracks that phase 03 already placed in a match
+    or an uncertain case (``claimed``) are never chained to each other."""
+    order = sorted((track for track in tracks.values() if track.times), key=lambda track: (track.times[0], str(track.key[1])))
+    chains: list[list] = []
+    for track in order:
+        start = track.rows[0]
+        label = start["label"]
+        best = None
+        for chain in chains:
+            last_track = chain[-1]
+            last = last_track.rows[-1]
+            gap_s = start["common_t"] - last["common_t"]
+            if gap_s <= 0 or gap_s > CHAIN_MAX_GAP_SECONDS or last["label"] != label:
+                continue
+            if track.key[1] in claimed and any(item.key[1] in claimed for item in chain):
+                continue
+            fit = trajectories.estimate(last_track, last["common_t"])
+            vx, vz = fit.get("velocity", (0.0, 0.0)) if fit.get("status") == "ok" and fit.get("moving") else (0.0, 0.0)
+            predicted = (last["road"][0] + vx * gap_s, last["road"][1] + vz * gap_s)
+            distance = math.hypot(start["road"][0] - predicted[0], start["road"][1] - predicted[1])
+            if distance > CHAIN_MAX_DISTANCE_M + gap_s:
+                continue
+            if best is None or distance < best[1]:
+                best = (chain, distance)
+        if best is None:
+            chains.append([track])
+        else:
+            best[0].append(track)
+    out = {}
+    for chain in chains:
+        ids = tuple(item.key[1] for item in chain)
+        for track_id in ids:
+            out[track_id] = ids
+    return out
+
+
+def _containment(a: dict, b: dict) -> float:
+    """Share of the smaller image box that lies inside the larger one."""
+    iw = max(0.0, min(a["x"] + a["width"], b["x"] + b["width"]) - max(a["x"], b["x"]))
+    ih = max(0.0, min(a["y"] + a["height"], b["y"] + b["height"]) - max(a["y"], b["y"]))
+    smaller = min(a["width"] * a["height"], b["width"] * b["height"])
+    return iw * ih / smaller if smaller > 0 else 0.0
+
+
+def nested_in_camera(first: Entity, second: Entity, t: float) -> str | None:
+    """The camera name when, in one camera's frames of the last ``NESTED_WINDOW_SECONDS``, one vehicle's box sits
+    inside the other's (same label, the smaller box at least ``NESTED_CONTAINMENT`` inside) in most shared frames:
+    a detector reporting the same vehicle twice."""
+    if first.label != second.label:
+        return None
+    for camera_a, track_a in first.tracks:
+        for camera_b, track_b in second.tracks:
+            if str(camera_a["execution_id"]) != str(camera_b["execution_id"]):
+                continue
+            rows_b = {row.get("frame_index"): row for row in track_b.rows
+                      if t - NESTED_WINDOW_SECONDS - 1e-9 <= row["common_t"] <= t + 1e-9 and row.get("box")}
+            shared = nested = 0
+            for row in track_a.rows:
+                if not (t - NESTED_WINDOW_SECONDS - 1e-9 <= row["common_t"] <= t + 1e-9) or not row.get("box"):
+                    continue
+                other = rows_b.get(row.get("frame_index"))
+                if other is None:
+                    continue
+                shared += 1
+                nested += _containment(row["box"], other["box"]) >= NESTED_CONTAINMENT
+            if shared >= NESTED_MIN_FRAMES and nested >= NESTED_FRACTION * shared:
+                return camera_a.get("name") or str(camera_a["source_id"])
+    return None
+
+
+def _point_region_distance(point, polygon) -> float:
+    """0 inside ``polygon``, else the distance to its nearest edge (metres)."""
+    x, z = point
+    inside = False
+    count = len(polygon)
+    for index in range(count):
+        x1, z1 = polygon[index]
+        x2, z2 = polygon[(index + 1) % count]
+        if (z1 > z) != (z2 > z) and x < (x2 - x1) * (z - z1) / ((z2 - z1) or 1e-12) + x1:
+            inside = not inside
+    if inside:
+        return 0.0
+    best = math.inf
+    for index in range(count):
+        x1, z1 = polygon[index]
+        x2, z2 = polygon[(index + 1) % count]
+        dx, dz = x2 - x1, z2 - z1
+        length = dx * dx + dz * dz
+        u = 0.0 if length == 0 else max(0.0, min(1.0, ((x - x1) * dx + (z - z1) * dz) / length))
+        best = min(best, math.hypot(x - (x1 + u * dx), z - (z1 + u * dz)))
+    return best
+
+
 def build_entities(cameras: list[dict], groups: list[dict], uncertain: list[dict]) -> list[Entity]:
     """``cameras``: [{source_id, name, execution_id, offset_seconds, residual_error_seconds, rms_check_m,
     observations}] with phase 03 mapped observations (``common_t``, ``road``, ``cov``, ``label``,
-    ``track_id``, ``pts``)."""
+    ``track_id``, ``pts``). Fragments of one vehicle in one camera are chained first (``chain_fragments``)."""
+    claimed_by_execution: dict = {}
+    for group in groups:
+        for member in group["members"]:
+            claimed_by_execution.setdefault(str(member["execution_id"]), set()).add(member["track_id"])
+    for case in uncertain:
+        for member in case["tracks"]:
+            claimed_by_execution.setdefault(str(member["execution_id"]), set()).add(member["track_id"])
     by_execution = {}
+    chains_by_execution = {}
     for camera in cameras:
+        execution_id = str(camera["execution_id"])
         rows: dict = {}
         for row in camera["observations"]:
             rows.setdefault(row["track_id"], []).append(row)
-        by_execution[str(camera["execution_id"])] = (
-            camera,
-            {track_id: trajectories.TrackRows((str(camera["execution_id"]), track_id), items) for track_id, items in rows.items()},
-        )
+        fragments = {track_id: trajectories.TrackRows((execution_id, track_id), items) for track_id, items in rows.items()}
+        claimed = claimed_by_execution.get(execution_id, set())
+        chains = chain_fragments(fragments, claimed)
+        merged = {}
+        for track_id, ids in chains.items():
+            if len(ids) == 1:
+                merged[track_id] = fragments[track_id]
+                continue
+            root = next((item for item in ids if item in claimed), ids[0])
+            if root not in merged:
+                combined = trajectories.TrackRows((execution_id, root), [row for item in ids for row in rows[item]])
+                for item in ids:
+                    merged[item] = combined
+        by_execution[execution_id] = (camera, merged)
+        chains_by_execution[execution_id] = chains
     used = set()
     entities = []
 
@@ -229,6 +368,14 @@ def build_entities(cameras: list[dict], groups: list[dict], uncertain: list[dict
             "track_id": track_id,
         }
 
+    def refs(camera, track_id):
+        ids = chains_by_execution.get(str(camera["execution_id"]), {}).get(track_id, (track_id,))
+        return [ref(camera, item) for item in ids]
+
+    def mark_used(execution_id, track_id):
+        for item in chains_by_execution.get(execution_id, {}).get(track_id, (track_id,)):
+            used.add((execution_id, item))
+
     def label_of(tracks):
         counts: dict = {}
         for _, track in tracks:
@@ -238,37 +385,38 @@ def build_entities(cameras: list[dict], groups: list[dict], uncertain: list[dict
 
     for group in groups:
         tracks = []
+        sources = []
         for member in group["members"]:
             camera, rows = by_execution.get(str(member["execution_id"]), (None, {}))
-            used.add((str(member["execution_id"]), member["track_id"]))
-            if camera and member["track_id"] in rows:
+            mark_used(str(member["execution_id"]), member["track_id"])
+            if camera and member["track_id"] in rows and all(rows[member["track_id"]] is not item for _, item in tracks):
                 tracks.append((camera, rows[member["track_id"]]))
+                sources.extend(refs(camera, member["track_id"]))
         if tracks:
-            entities.append(
-                Entity(group["group_id"], "matched", group.get("label") or label_of(tracks), tracks,
-                       [ref(camera, track.key[1]) for camera, track in tracks])
-            )
+            entities.append(Entity(group["group_id"], "matched", group.get("label") or label_of(tracks), tracks, sources))
     for case in uncertain:
         for member in case["tracks"]:
             key = (str(member["execution_id"]), member["track_id"])
             if key in used:
                 continue
-            used.add(key)
+            mark_used(*key)
             camera, rows = by_execution.get(key[0], (None, {}))
             if camera and member["track_id"] in rows:
                 tracks = [(camera, rows[member["track_id"]])]
                 entities.append(
                     Entity(f"cam:{camera['source_id']}:track:{member['track_id']}", "uncertain", label_of(tracks),
-                           tracks, [ref(camera, member["track_id"])])
+                           tracks, refs(camera, member["track_id"]))
                 )
     for execution_id, (camera, rows) in by_execution.items():
-        for track_id in sorted(rows):
+        for track_id in sorted(rows, key=str):
             if (execution_id, track_id) in used:
                 continue
+            mark_used(execution_id, track_id)
+            root = rows[track_id].key[1]
             tracks = [(camera, rows[track_id])]
             entities.append(
-                Entity(f"cam:{camera['source_id']}:track:{track_id}", "single_camera", label_of(tracks), tracks,
-                       [ref(camera, track_id)])
+                Entity(f"cam:{camera['source_id']}:track:{root}", "single_camera", label_of(tracks), tracks,
+                       refs(camera, track_id))
             )
     return entities
 
@@ -277,8 +425,14 @@ def vehicle_estimate(entity: Entity, t: float) -> dict:
     """The fused motion estimate of one vehicle at ``t``, with clock uncertainty added and calibration checked."""
     parts = []
     poor = []
+    far = []
     for camera, track in entity.tracks:
         item = trajectories.estimate(track, t)
+        region = camera.get("valid_region_road")
+        if (item["status"] == "ok" and entity.status != "matched" and isinstance(region, list) and len(region) >= 3
+                and _point_region_distance(item["position"], region) > FAR_MARGIN_M):
+            far.append(camera.get("name") or str(camera["source_id"]))
+            continue
         if item["status"] == "ok":
             rms = camera.get("rms_check_m")
             if camera.get("calibration_status", "valid") != "valid" or rms is None or rms > MAX_CALIBRATION_RMS:
@@ -292,6 +446,9 @@ def vehicle_estimate(entity: Entity, t: float) -> dict:
         parts.append(item)
     if poor and not any(item["status"] == "ok" for item in parts):
         return {"status": "insufficient", "code": "poor_calibration", "reason": f"poor calibration ({', '.join(poor)})"}
+    if far and not any(item["status"] == "ok" for item in parts):
+        return {"status": "insufficient", "code": "beyond_calibrated_range",
+                "reason": f"an unmatched track beyond the calibrated range of {', '.join(far)}"}
     result = trajectories.fuse(parts) if parts else {"status": "insufficient", "code": "not_observed", "reason": "not observed"}
     if result["status"] == "ok":
         result = dict(result, label=entity.label)
@@ -322,7 +479,7 @@ def closest_approach(first: dict, second: dict, first_label: str, second_label: 
     return best
 
 
-def evaluate_pair(first: Entity, second: Entity, a: dict, b: dict) -> dict:
+def evaluate_pair(first: Entity, second: Entity, a: dict, b: dict, t: float | None = None) -> dict:
     """The decision for one pair: status conflict / clear / unknown / excluded, with its reason and numbers."""
     if a["status"] != "ok" or b["status"] != "ok":
         missing = first if a["status"] != "ok" else second
@@ -336,6 +493,15 @@ def evaluate_pair(first: Entity, second: Entity, a: dict, b: dict) -> dict:
         return {"status": "unknown", "code": "uncertain_match", "reason": "a camera match is uncertain"}
     distance = math.dist(a["position"], b["position"])
     dv = math.dist(a["measured_velocity"], b["measured_velocity"])
+    nested = None if t is None else nested_in_camera(first, second, t)
+    if nested is not None:
+        return {
+            "status": "excluded",
+            "code": "possible_duplicate",
+            "reason": f"may be the same vehicle seen twice: one box sits inside the other in {nested}",
+            "distance_m": _r(distance),
+            "camera": nested,
+        }
     if distance <= DUPLICATE_DISTANCE and dv <= DUPLICATE_VELOCITY:
         return {
             "status": "excluded",
@@ -386,7 +552,7 @@ def evaluate(entities: list[Entity], t: float) -> dict:
     pairs = []
     for i, first in enumerate(present):
         for second in present[i + 1 :]:
-            result = evaluate_pair(first, second, estimates[first.id], estimates[second.id])
+            result = evaluate_pair(first, second, estimates[first.id], estimates[second.id], t)
             pairs.append({"pair": pair_key(first.id, second.id), "a": first.id, "b": second.id, **result})
     return {"t": t, "estimates": estimates, "pairs": pairs, "present": present}
 
